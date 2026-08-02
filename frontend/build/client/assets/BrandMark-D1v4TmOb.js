@@ -1,0 +1,1 @@
+import{t as e}from"./jsx-runtime-BnhFyZ6q.js";var t=e(),n={sm:`h-8 w-8`,md:`h-11 w-11`,lg:`h-14 w-14`};function r({size:e=`md`,className:r=``}){return(0,t.jsx)(`img`,{src:`/logo.webp`,alt:`ServLink logo`,className:`rounded-2xl object-cover ${n[e]} ${r}`.trim()})}export{r as t};

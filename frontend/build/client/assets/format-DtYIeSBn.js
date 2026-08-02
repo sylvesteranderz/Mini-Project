@@ -1,0 +1,1 @@
+function e(e){return new Intl.NumberFormat(`en-GH`,{style:`currency`,currency:`GHS`,maximumFractionDigits:0}).format(e)}function t(e){return new Intl.DateTimeFormat(`en-GH`,{dateStyle:`medium`,timeStyle:`short`}).format(new Date(e))}function n(e){return e.replaceAll(`_`,` `)}export{t as n,n as r,e as t};

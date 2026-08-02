@@ -1,0 +1,58 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif,
+    "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --font-display: "Sora", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --color-bg: #fafaf8;
+  --color-surface: #ffffff;
+  --color-surface-muted: #f3f4f6;
+  --color-primary: #136f63;
+  --color-secondary: #ffb703;
+  --color-accent: #e76f51;
+  --color-dark: #1f2937;
+  --color-success: #2a9d8f;
+  --color-error: #e63946;
+}
+
+html,
+body {
+  @apply bg-[var(--color-bg)] text-[var(--color-dark)] antialiased;
+  font-family: var(--font-sans);
+  color-scheme: light;
+}
+
+body {
+  min-height: 100vh;
+  background: var(--color-bg);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+a {
+  text-decoration: none;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.shadow-soft {
+  box-shadow: 0 12px 30px rgba(31, 41, 55, 0.08);
+}
+
+@keyframes gentle-float {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+.hero-float {
+  animation: gentle-float 5s ease-in-out infinite;
+}
