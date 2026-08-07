@@ -13,7 +13,7 @@ export function ProtectedRoute({ children, roles }: ProtectedRouteProps) {
   if (!ready) {
     return (
       <div className="rounded-3xl border border-white/10 bg-white/5 p-6 text-slate-200">
-        Loading your session...
+        Loading your session... 
       </div>
     );
   }

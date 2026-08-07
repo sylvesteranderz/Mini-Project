@@ -525,42 +525,41 @@ function useAuthContext() {
 	return context;
 }
 //#endregion
-//#region app/components/common/Badge.tsx
-var toneClasses = {
-	default: "border-slate-200 bg-white text-slate-700",
-	success: "border-[#2A9D8F]/20 bg-[#2A9D8F]/10 text-[#2A9D8F]",
-	warning: "border-[#FFB703]/20 bg-[#FFB703]/15 text-[#9A6700]",
-	muted: "border-slate-200 bg-[var(--color-surface-muted)] text-slate-600",
-	danger: "border-[#E63946]/20 bg-[#E63946]/10 text-[#B42334]"
-};
-function Badge({ children, tone = "default", className = "" }) {
-	return /* @__PURE__ */ jsx("span", {
-		className: `inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium uppercase tracking-[0.18em] ${toneClasses[tone]} ${className}`.trim(),
-		children
-	});
-}
-//#endregion
 //#region app/components/layout/Navbar.tsx
 function Navbar() {
 	const { user, ready, logout } = useAuthContext();
 	const { notifications, unreadCount, markRead } = useNotifications();
 	const location = useLocation();
 	const menuRef = useRef(null);
-	const [menuOpen, setMenuOpen] = useState(false);
-	const [notificationOpen, setNotificationOpen] = useState(false);
+	const [activeDropdown, setActiveDropdown] = useState(null);
 	const compact = location.pathname.startsWith("/login") || location.pathname.startsWith("/signup");
+	const activePath = location.pathname;
+	const navItems = [
+		{
+			id: "discover",
+			label: "Discover",
+			to: "/search",
+			icon: "◎"
+		},
+		{
+			id: "saved",
+			label: "Saved",
+			to: "/favorites",
+			icon: "🔖"
+		},
+		{
+			id: "messages",
+			label: "Messages",
+			to: "/chats",
+			icon: "💬"
+		}
+	];
 	useEffect(() => {
 		function handleOutsideClick(event) {
-			if (menuRef.current && !menuRef.current.contains(event.target)) {
-				setMenuOpen(false);
-				setNotificationOpen(false);
-			}
+			if (menuRef.current && !menuRef.current.contains(event.target)) setActiveDropdown(null);
 		}
 		function handleEscape(event) {
-			if (event.key === "Escape") {
-				setMenuOpen(false);
-				setNotificationOpen(false);
-			}
+			if (event.key === "Escape") setActiveDropdown(null);
 		}
 		document.addEventListener("mousedown", handleOutsideClick);
 		document.addEventListener("keydown", handleEscape);
@@ -569,6 +568,17 @@ function Navbar() {
 			document.removeEventListener("keydown", handleEscape);
 		};
 	}, []);
+	useEffect(() => {
+		setActiveDropdown(null);
+	}, [location.pathname]);
+	const toggleNotifications = (event) => {
+		event?.stopPropagation();
+		setActiveDropdown((current) => current === "notifications" ? null : "notifications");
+	};
+	const toggleMenu = (event) => {
+		event?.stopPropagation();
+		setActiveDropdown((current) => current === "menu" ? null : "menu");
+	};
 	return /* @__PURE__ */ jsx("header", {
 		className: "sticky top-0 z-20 border-b border-[var(--color-primary)]/10 bg-[rgba(250,250,248,0.95)] backdrop-blur",
 		children: /* @__PURE__ */ jsxs("div", {
@@ -599,29 +609,22 @@ function Navbar() {
 							"aria-label": "Search services"
 						})]
 					}), /* @__PURE__ */ jsxs("div", {
-						className: "flex flex-wrap items-center justify-center gap-6 text-sm font-medium text-slate-600",
-						children: [
-							/* @__PURE__ */ jsx(Link, {
-								to: "/search",
-								className: "transition hover:text-[var(--color-primary)]",
-								children: "Discover"
-							}),
-							/* @__PURE__ */ jsx(Link, {
-								to: "/#about",
-								className: "transition hover:text-[var(--color-primary)]",
-								children: "How It Works"
-							}),
-							/* @__PURE__ */ jsx(Link, {
-								to: "/favorites",
-								className: "transition hover:text-[var(--color-primary)]",
-								children: "Saved"
-							}),
-							/* @__PURE__ */ jsx(Link, {
-								to: "/signup?role=worker&next=%2Fonboarding%2Fworker",
-								className: "transition hover:text-[var(--color-primary)]",
-								children: "Become a Provider"
-							})
-						]
+						className: "flex flex-wrap items-center justify-center gap-3 text-sm font-medium",
+						children: [navItems.map((item) => {
+							const isActive = item.to === "/search" ? activePath.startsWith("/search") || activePath === "/" : activePath.startsWith(item.to);
+							return /* @__PURE__ */ jsxs(Link, {
+								to: item.to,
+								className: `flex items-center gap-2 rounded-full px-3 py-2 transition ${isActive ? "bg-slate-900 text-white" : "text-slate-500 hover:bg-slate-100 hover:text-slate-900"}`,
+								children: [/* @__PURE__ */ jsx("span", {
+									className: "text-base",
+									children: item.icon
+								}), /* @__PURE__ */ jsx("span", { children: item.label })]
+							}, item.id);
+						}), /* @__PURE__ */ jsx(Link, {
+							to: "/signup?role=worker&next=%2Fonboarding%2Fworker",
+							className: "rounded-full px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-900",
+							children: "Become a Provider"
+						})]
 					})]
 				}),
 				/* @__PURE__ */ jsxs("div", {
@@ -630,17 +633,16 @@ function Navbar() {
 					children: [
 						/* @__PURE__ */ jsxs("button", {
 							type: "button",
-							onClick: () => {
-								setNotificationOpen((value) => !value);
-								setMenuOpen(false);
-							},
-							"aria-expanded": notificationOpen,
+							onClick: (event) => toggleNotifications(event),
+							onMouseDown: (event) => event.stopPropagation(),
+							onClickCapture: (event) => event.stopPropagation(),
+							"aria-expanded": activeDropdown === "notifications",
 							"aria-haspopup": "menu",
 							"aria-label": "Open notifications",
-							className: "relative grid h-11 w-11 place-items-center rounded-full border border-slate-200 bg-white text-slate-700 transition hover:border-[var(--color-primary)]/30 hover:text-[var(--color-primary)]",
+							className: "relative grid h-11 w-11 cursor-pointer place-items-center rounded-full border border-slate-200 bg-white text-slate-700 transition hover:border-[var(--color-primary)]/30 hover:text-[var(--color-primary)]",
 							children: [/* @__PURE__ */ jsx(BellIcon, {}), unreadCount > 0 && /* @__PURE__ */ jsx("span", { className: "absolute right-2 top-2 h-2.5 w-2.5 rounded-full bg-[var(--color-error)] ring-2 ring-white" })]
 						}),
-						notificationOpen && /* @__PURE__ */ jsxs("div", {
+						activeDropdown === "notifications" && /* @__PURE__ */ jsxs("div", {
 							className: "absolute right-0 top-14 z-30 w-80 overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white p-2 shadow-[0_18px_45px_rgba(31,41,55,0.12)]",
 							children: [/* @__PURE__ */ jsxs("div", {
 								className: "flex items-center justify-between px-3 py-2",
@@ -652,7 +654,7 @@ function Navbar() {
 									children: [unreadCount, " unread updates"]
 								})] }), /* @__PURE__ */ jsx(Link, {
 									to: "/notifications",
-									onClick: () => setNotificationOpen(false),
+									onClick: () => setActiveDropdown(null),
 									className: "text-xs font-semibold text-[var(--color-primary)] transition hover:text-[#11584f]",
 									children: "View all"
 								})]
@@ -704,14 +706,16 @@ function Navbar() {
 						}),
 						/* @__PURE__ */ jsx("button", {
 							type: "button",
-							onClick: () => setMenuOpen((value) => !value),
-							"aria-expanded": menuOpen,
+							onClick: (event) => toggleMenu(event),
+							onMouseDown: (event) => event.stopPropagation(),
+							onClickCapture: (event) => event.stopPropagation(),
+							"aria-expanded": activeDropdown === "menu",
 							"aria-haspopup": "menu",
 							"aria-label": "Open menu",
-							className: "grid h-11 w-11 place-items-center rounded-full border border-slate-200 bg-white text-slate-700 transition hover:border-[var(--color-primary)]/30 hover:text-[var(--color-primary)]",
+							className: "grid h-11 w-11 cursor-pointer place-items-center rounded-full border border-slate-200 bg-white text-slate-700 transition hover:border-[var(--color-primary)]/30 hover:text-[var(--color-primary)]",
 							children: /* @__PURE__ */ jsx(MenuIcon, {})
 						}),
-						menuOpen && /* @__PURE__ */ jsxs("div", {
+						activeDropdown === "menu" && /* @__PURE__ */ jsxs("div", {
 							className: "absolute right-0 top-14 z-30 w-56 overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white p-2 shadow-[0_18px_45px_rgba(31,41,55,0.12)]",
 							children: [
 								ready && user && /* @__PURE__ */ jsxs("div", {
@@ -726,27 +730,27 @@ function Navbar() {
 								}),
 								/* @__PURE__ */ jsx(MenuLink, {
 									to: "/login",
-									onClick: () => setMenuOpen(false),
+									onClick: () => setActiveDropdown(null),
 									children: "Log in"
 								}),
 								/* @__PURE__ */ jsx(MenuLink, {
 									to: "/signup",
-									onClick: () => setMenuOpen(false),
+									onClick: () => setActiveDropdown(null),
 									children: "Sign up"
 								}),
 								/* @__PURE__ */ jsx(MenuLink, {
 									to: "/#support",
-									onClick: () => setMenuOpen(false),
+									onClick: () => setActiveDropdown(null),
 									children: "Help Center"
 								}),
 								ready && user && /* @__PURE__ */ jsxs(Fragment, { children: [/* @__PURE__ */ jsx(MenuLink, {
 									to: "/profile",
-									onClick: () => setMenuOpen(false),
+									onClick: () => setActiveDropdown(null),
 									children: "Profile"
 								}), /* @__PURE__ */ jsx("button", {
 									type: "button",
 									onClick: () => {
-										setMenuOpen(false);
+										setActiveDropdown(null);
 										logout();
 									},
 									className: "flex w-full items-center rounded-2xl px-3 py-3 text-left text-sm font-medium text-slate-700 transition hover:bg-[var(--color-surface-muted)]",
@@ -1470,17 +1474,17 @@ var getWorkerById = getMarketplaceProviderById;
 var getFeaturedProvidersList = getFeaturedProviders;
 var searchProviders = searchMarketplaceProviders;
 //#endregion
-//#region app/components/common/Button.tsx
-var variantClasses = {
-	primary: "bg-[var(--color-primary)] text-white shadow-[0_10px_24px_rgba(19,111,99,0.16)] hover:translate-y-[-1px] hover:bg-[#11584f]",
-	secondary: "border border-slate-200 bg-white text-[var(--color-dark)] hover:border-[var(--color-primary)]/30 hover:bg-[var(--color-surface-muted)]",
-	ghost: "text-slate-700 hover:bg-[var(--color-surface-muted)]"
+//#region app/components/common/Badge.tsx
+var toneClasses = {
+	default: "border-slate-200 bg-white text-slate-700",
+	success: "border-[#2A9D8F]/20 bg-[#2A9D8F]/10 text-[#2A9D8F]",
+	warning: "border-[#FFB703]/20 bg-[#FFB703]/15 text-[#9A6700]",
+	muted: "border-slate-200 bg-[var(--color-surface-muted)] text-slate-600",
+	danger: "border-[#E63946]/20 bg-[#E63946]/10 text-[#B42334]"
 };
-function Button({ children, className = "", variant = "primary", fullWidth = false, type = "button", ...props }) {
-	return /* @__PURE__ */ jsx("button", {
-		type,
-		className: `inline-flex items-center justify-center gap-2 rounded-full px-4 py-3 text-sm font-semibold transition duration-200 focus:outline-none focus:ring-2 focus:ring-[var(--color-secondary)]/60 active:scale-[0.98] ${variantClasses[variant]} ${fullWidth ? "w-full" : ""} ${className}`.trim(),
-		...props,
+function Badge({ children, tone = "default", className = "" }) {
+	return /* @__PURE__ */ jsx("span", {
+		className: `inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium uppercase tracking-[0.18em] ${toneClasses[tone]} ${className}`.trim(),
 		children
 	});
 }
@@ -1490,164 +1494,6 @@ function Card({ children, className = "" }) {
 	return /* @__PURE__ */ jsx("div", {
 		className: `rounded-[1.75rem] border border-slate-200 bg-white p-5 shadow-[0_16px_40px_rgba(31,41,55,0.06)] ${className}`.trim(),
 		children
-	});
-}
-//#endregion
-//#region app/api/favorites.ts
-var STORAGE_KEY = "servlink.favoriteProviders";
-function isBrowser() {
-	return typeof window !== "undefined";
-}
-function readFavoriteIds() {
-	if (!isBrowser()) return [];
-	try {
-		const raw = window.localStorage.getItem(STORAGE_KEY);
-		return raw ? JSON.parse(raw) : [];
-	} catch {
-		return [];
-	}
-}
-function writeFavoriteIds(ids) {
-	if (!isBrowser()) return;
-	window.localStorage.setItem(STORAGE_KEY, JSON.stringify(ids));
-}
-function isFavoriteProvider(providerId) {
-	return readFavoriteIds().includes(providerId);
-}
-function toggleFavoriteProvider(providerId) {
-	const current = readFavoriteIds();
-	const next = current.includes(providerId) ? current.filter((id) => id !== providerId) : [providerId, ...current];
-	writeFavoriteIds(next);
-	return next;
-}
-function getFavoriteProviders() {
-	const ids = new Set(readFavoriteIds());
-	return getMarketplaceProviders().filter((provider) => ids.has(provider.id));
-}
-//#endregion
-//#region app/utils/format.ts
-function formatCurrency(value) {
-	return new Intl.NumberFormat("en-GH", {
-		style: "currency",
-		currency: "GHS",
-		maximumFractionDigits: 0
-	}).format(value);
-}
-function formatDateTime(value) {
-	return new Intl.DateTimeFormat("en-GH", {
-		dateStyle: "medium",
-		timeStyle: "short"
-	}).format(new Date(value));
-}
-function formatStatusLabel(value) {
-	return value.replaceAll("_", " ");
-}
-//#endregion
-//#region app/components/worker/WorkerCard.tsx
-function WorkerCard({ worker }) {
-	const [favorite, setFavorite] = useState(false);
-	useEffect(() => {
-		setFavorite(isFavoriteProvider(worker.id));
-	}, [worker.id]);
-	return /* @__PURE__ */ jsxs(Card, {
-		className: "h-full transition duration-200 hover:-translate-y-1 hover:border-[var(--color-primary)]/30 hover:shadow-[0_18px_40px_rgba(31,41,55,0.1)]",
-		children: [
-			/* @__PURE__ */ jsxs("div", {
-				className: "flex items-start justify-between gap-4",
-				children: [/* @__PURE__ */ jsxs("div", {
-					className: "flex min-w-0 flex-1 items-start gap-4",
-					children: [/* @__PURE__ */ jsx("img", {
-						src: worker.avatarUrl,
-						alt: worker.name,
-						className: "h-16 w-16 rounded-2xl object-cover ring-4 ring-white transition duration-200 hover:scale-[1.02]"
-					}), /* @__PURE__ */ jsxs("div", {
-						className: "min-w-0 flex-1",
-						children: [
-							/* @__PURE__ */ jsxs("div", {
-								className: "flex flex-wrap items-center gap-2",
-								children: [
-									/* @__PURE__ */ jsx("h3", {
-										className: "truncate text-lg font-semibold text-slate-900",
-										children: worker.name
-									}),
-									worker.verified ? /* @__PURE__ */ jsx(Badge, {
-										tone: "success",
-										children: "Verified"
-									}) : /* @__PURE__ */ jsx(Badge, {
-										tone: "warning",
-										children: "Pending"
-									}),
-									worker.featured && /* @__PURE__ */ jsx(Badge, {
-										tone: "muted",
-										children: "Featured"
-									})
-								]
-							}),
-							/* @__PURE__ */ jsxs("p", {
-								className: "mt-1 text-sm text-slate-600 capitalize",
-								children: [
-									worker.category,
-									" · ",
-									worker.location
-								]
-							}),
-							/* @__PURE__ */ jsx("p", {
-								className: "mt-2 text-sm text-slate-600",
-								children: worker.about
-							})
-						]
-					})]
-				}), /* @__PURE__ */ jsx("button", {
-					type: "button",
-					onClick: () => setFavorite(toggleFavoriteProvider(worker.id).includes(worker.id)),
-					"aria-pressed": favorite,
-					"aria-label": favorite ? "Remove from favorites" : "Save to favorites",
-					className: `grid h-11 w-11 shrink-0 place-items-center rounded-full border transition ${favorite ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-white" : "border-slate-200 bg-white text-slate-500 hover:border-[var(--color-primary)] hover:text-[var(--color-primary)]"}`,
-					children: favorite ? "♥" : "♡"
-				})]
-			}),
-			/* @__PURE__ */ jsxs("div", {
-				className: "mt-4 flex items-center justify-between gap-3 text-sm text-slate-600",
-				children: [/* @__PURE__ */ jsxs("span", { children: [
-					worker.ratingAverage.toFixed(1),
-					" rating · ",
-					worker.ratingCount,
-					" reviews"
-				] }), /* @__PURE__ */ jsxs("span", {
-					className: "font-semibold text-slate-900",
-					children: ["From ", formatCurrency(worker.startingPrice)]
-				})]
-			}),
-			/* @__PURE__ */ jsxs("div", {
-				className: "mt-4 flex flex-wrap gap-2",
-				children: [
-					worker.availableToday && /* @__PURE__ */ jsx(Badge, {
-						tone: "success",
-						children: "Available today"
-					}),
-					/* @__PURE__ */ jsxs(Badge, {
-						tone: "muted",
-						children: [worker.distanceKm, "km away"]
-					}),
-					/* @__PURE__ */ jsx(Badge, {
-						tone: "muted",
-						children: worker.serviceMode
-					})
-				]
-			}),
-			/* @__PURE__ */ jsxs("div", {
-				className: "mt-5 flex gap-3",
-				children: [/* @__PURE__ */ jsx(Link, {
-					to: `/worker/${worker.id}`,
-					className: "inline-flex flex-1 items-center justify-center rounded-full border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-[var(--color-surface-muted)]",
-					children: "View profile"
-				}), /* @__PURE__ */ jsx(Link, {
-					to: `/booking/new/${worker.id}`,
-					className: "inline-flex flex-1 items-center justify-center rounded-full bg-[var(--color-primary)] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#11584f]",
-					children: worker.serviceMode === "on-demand" ? "Request service" : "Book now"
-				})]
-			})
-		]
 	});
 }
 //#endregion
@@ -1776,11 +1622,233 @@ var home_default = UNSAFE_withComponentProps(function Home() {
 	const { user } = useAuthContext();
 	const workers = getFeaturedProvidersList();
 	const categories = getCategories().slice(0, 6);
-	user ? buildDestination("/search") : buildDestination("/signup", void 0);
+	const nearbyRef = useRef(null);
+	const featuredRef = useRef(null);
+	const [favorites, setFavorites] = useState({});
+	const getServiceHref = user ? buildDestination("/search") : buildDestination("/signup", void 0);
+	const offerServiceHref = user ? "/onboarding/worker" : "/signup?role=worker&next=%2Fonboarding%2Fworker";
+	const nearbyWorkers = [...workers].sort((left, right) => left.distanceKm - right.distanceKm).slice(0, 5);
+	const featuredWorkers = [...workers].filter((worker) => worker.featured || worker.verified).slice(0, 5);
+	const scrollRow = (ref, direction) => {
+		if (!ref.current) return;
+		ref.current.scrollBy({
+			left: direction === "left" ? -320 : 320,
+			behavior: "smooth"
+		});
+	};
+	const toggleFavorite = (id) => {
+		setFavorites((current) => ({
+			...current,
+			[id]: !current[id]
+		}));
+	};
+	const renderProfileCard = (worker, isFeatured) => {
+		const isFavorite = Boolean(favorites[worker.id]);
+		return /* @__PURE__ */ jsxs("article", {
+			className: "min-w-[240px] flex-[0_0_240px] overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white shadow-[0_10px_30px_rgba(15,23,42,0.06)] transition duration-200 hover:-translate-y-1 hover:shadow-[0_20px_45px_rgba(15,23,42,0.12)] sm:min-w-[260px] sm:flex-[0_0_260px] lg:min-w-[220px] lg:flex-[0_0_calc(25%-0.75rem)] xl:min-w-[220px] xl:flex-[0_0_calc(20%-0.8rem)]",
+			children: [/* @__PURE__ */ jsxs("div", {
+				className: "relative aspect-[4/3] overflow-hidden p-3",
+				children: [
+					/* @__PURE__ */ jsx("img", {
+						src: worker.coverImage ?? worker.avatarUrl,
+						alt: worker.name,
+						className: "h-full w-full rounded-[1.1rem] object-cover"
+					}),
+					/* @__PURE__ */ jsx("div", {
+						className: "absolute left-5 top-5 rounded-full border border-white/70 bg-white/80 px-3 py-1 text-[11px] font-semibold tracking-[0.16em] text-slate-700 backdrop-blur",
+						children: isFeatured ? worker.featured ? "Top pro" : "Featured" : `${worker.distanceKm.toFixed(1)} km away`
+					}),
+					/* @__PURE__ */ jsx("button", {
+						type: "button",
+						onClick: () => toggleFavorite(worker.id),
+						className: "absolute right-5 top-5 flex h-10 w-10 items-center justify-center rounded-full border border-white/70 bg-white/85 text-slate-700 shadow-sm transition hover:scale-105",
+						"aria-label": `Favorite ${worker.name}`,
+						children: /* @__PURE__ */ jsx("span", {
+							className: `text-lg transition ${isFavorite ? "text-rose-500" : "text-slate-600"}`,
+							children: "♥"
+						})
+					}),
+					/* @__PURE__ */ jsx("div", {
+						className: "absolute bottom-5 left-5 rounded-full bg-slate-900/90 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-white",
+						children: worker.verified ? "Verified" : "Trusted"
+					})
+				]
+			}), /* @__PURE__ */ jsxs("div", {
+				className: "space-y-3 px-4 pb-4 pt-3",
+				children: [
+					/* @__PURE__ */ jsxs("div", {
+						className: "flex items-start justify-between gap-3",
+						children: [/* @__PURE__ */ jsxs("div", {
+							className: "min-w-0",
+							children: [/* @__PURE__ */ jsx("h3", {
+								className: "truncate text-base font-semibold text-slate-900",
+								children: worker.name
+							}), /* @__PURE__ */ jsx("p", {
+								className: "mt-1 text-sm text-slate-500",
+								children: worker.category
+							})]
+						}), isFeatured ? /* @__PURE__ */ jsx("span", {
+							className: "rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700",
+							children: "Top rated"
+						}) : null]
+					}),
+					/* @__PURE__ */ jsx("p", {
+						className: "text-sm leading-6 text-slate-600",
+						children: worker.about
+					}),
+					/* @__PURE__ */ jsxs("div", {
+						className: "flex items-center justify-between text-sm text-slate-600",
+						children: [/* @__PURE__ */ jsxs("span", {
+							className: "font-semibold text-slate-900",
+							children: [
+								"GH₵",
+								worker.startingPrice,
+								"/hr"
+							]
+						}), /* @__PURE__ */ jsx("span", { children: worker.serviceMode === "on-demand" ? "On demand" : "By appointment" })]
+					}),
+					/* @__PURE__ */ jsxs("div", {
+						className: "flex items-center gap-1 text-sm font-medium text-slate-700",
+						children: [/* @__PURE__ */ jsx("span", {
+							className: "text-amber-500",
+							children: "★"
+						}), /* @__PURE__ */ jsxs("span", { children: [
+							worker.ratingAverage.toFixed(worker.ratingAverage % 1 === 0 ? 0 : 2),
+							" (",
+							worker.ratingCount,
+							"+)"
+						] })]
+					}),
+					/* @__PURE__ */ jsx(Link, {
+						to: `/worker/${worker.id}`,
+						className: "inline-flex w-full items-center justify-center rounded-full bg-[var(--color-primary)] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#11584f]",
+						children: "View profile"
+					})
+				]
+			})]
+		}, worker.id);
+	};
 	return /* @__PURE__ */ jsxs("div", {
 		className: "space-y-8",
 		children: [
 			/* @__PURE__ */ jsx(Welcome, {}),
+			/* @__PURE__ */ jsxs("section", {
+				className: "space-y-6 rounded-[2rem] border border-slate-200 bg-white p-6 shadow-[0_10px_35px_rgba(15,23,42,0.04)] sm:p-8",
+				children: [/* @__PURE__ */ jsxs("div", {
+					className: "space-y-5",
+					children: [/* @__PURE__ */ jsxs("div", {
+						className: "flex flex-col gap-4 border-b border-slate-200 pb-5 sm:flex-row sm:items-end sm:justify-between",
+						children: [/* @__PURE__ */ jsxs("div", { children: [
+							/* @__PURE__ */ jsx(Badge, {
+								tone: "muted",
+								children: "Nearby professionals"
+							}),
+							/* @__PURE__ */ jsx("h2", {
+								className: "mt-3 text-2xl font-semibold text-slate-900",
+								children: "Based on your location"
+							}),
+							/* @__PURE__ */ jsx("p", {
+								className: "mt-1 text-sm text-slate-600",
+								children: "Quick picks from trusted local experts nearby."
+							})
+						] }), /* @__PURE__ */ jsxs("div", {
+							className: "flex items-center gap-2",
+							children: [/* @__PURE__ */ jsx("button", {
+								type: "button",
+								onClick: () => scrollRow(nearbyRef, "left"),
+								className: "rounded-full border border-slate-200 bg-white p-2 text-slate-600 transition hover:border-[var(--color-primary)] hover:text-[var(--color-primary)]",
+								children: /* @__PURE__ */ jsx("svg", {
+									viewBox: "0 0 24 24",
+									fill: "none",
+									stroke: "currentColor",
+									strokeWidth: "1.8",
+									className: "h-5 w-5",
+									"aria-hidden": "true",
+									children: /* @__PURE__ */ jsx("path", {
+										d: "M15 18l-6-6 6-6",
+										strokeLinecap: "round",
+										strokeLinejoin: "round"
+									})
+								})
+							}), /* @__PURE__ */ jsx("button", {
+								type: "button",
+								onClick: () => scrollRow(nearbyRef, "right"),
+								className: "rounded-full border border-slate-200 bg-white p-2 text-slate-600 transition hover:border-[var(--color-primary)] hover:text-[var(--color-primary)]",
+								children: /* @__PURE__ */ jsx("svg", {
+									viewBox: "0 0 24 24",
+									fill: "none",
+									stroke: "currentColor",
+									strokeWidth: "1.8",
+									className: "h-5 w-5",
+									"aria-hidden": "true",
+									children: /* @__PURE__ */ jsx("path", {
+										d: "M9 6l6 6-6 6",
+										strokeLinecap: "round",
+										strokeLinejoin: "round"
+									})
+								})
+							})]
+						})]
+					}), /* @__PURE__ */ jsx("div", {
+						ref: nearbyRef,
+						className: "flex gap-4 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+						children: nearbyWorkers.map((worker) => renderProfileCard(worker, false))
+					})]
+				}), /* @__PURE__ */ jsxs("div", {
+					className: "space-y-5 border-t border-slate-200 pt-6",
+					children: [/* @__PURE__ */ jsxs("div", {
+						className: "flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between",
+						children: [/* @__PURE__ */ jsxs("div", { children: [/* @__PURE__ */ jsx(Badge, {
+							tone: "muted",
+							children: "Featured professionals"
+						}), /* @__PURE__ */ jsx("h2", {
+							className: "mt-3 text-2xl font-semibold text-slate-900",
+							children: "Top-rated service providers with verified reviews"
+						})] }), /* @__PURE__ */ jsxs("div", {
+							className: "flex items-center gap-2",
+							children: [/* @__PURE__ */ jsx("button", {
+								type: "button",
+								onClick: () => scrollRow(featuredRef, "left"),
+								className: "rounded-full border border-slate-200 bg-white p-2 text-slate-600 transition hover:border-[var(--color-primary)] hover:text-[var(--color-primary)]",
+								children: /* @__PURE__ */ jsx("svg", {
+									viewBox: "0 0 24 24",
+									fill: "none",
+									stroke: "currentColor",
+									strokeWidth: "1.8",
+									className: "h-5 w-5",
+									"aria-hidden": "true",
+									children: /* @__PURE__ */ jsx("path", {
+										d: "M15 18l-6-6 6-6",
+										strokeLinecap: "round",
+										strokeLinejoin: "round"
+									})
+								})
+							}), /* @__PURE__ */ jsx("button", {
+								type: "button",
+								onClick: () => scrollRow(featuredRef, "right"),
+								className: "rounded-full border border-slate-200 bg-white p-2 text-slate-600 transition hover:border-[var(--color-primary)] hover:text-[var(--color-primary)]",
+								children: /* @__PURE__ */ jsx("svg", {
+									viewBox: "0 0 24 24",
+									fill: "none",
+									stroke: "currentColor",
+									strokeWidth: "1.8",
+									className: "h-5 w-5",
+									"aria-hidden": "true",
+									children: /* @__PURE__ */ jsx("path", {
+										d: "M9 6l6 6-6 6",
+										strokeLinecap: "round",
+										strokeLinejoin: "round"
+									})
+								})
+							})]
+						})]
+					}), /* @__PURE__ */ jsx("div", {
+						ref: featuredRef,
+						className: "flex gap-4 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+						children: featuredWorkers.map((worker) => renderProfileCard(worker, true))
+					})]
+				})]
+			}),
 			/* @__PURE__ */ jsxs("section", { children: [/* @__PURE__ */ jsxs("div", {
 				className: "flex items-end justify-between gap-4",
 				children: [/* @__PURE__ */ jsxs("div", { children: [
@@ -1927,22 +1995,31 @@ var home_default = UNSAFE_withComponentProps(function Home() {
 			}),
 			/* @__PURE__ */ jsxs("section", {
 				id: "support",
+				className: "rounded-[2rem] border border-slate-200 bg-white p-6 shadow-[0_10px_35px_rgba(15,23,42,0.04)] sm:p-8",
 				children: [/* @__PURE__ */ jsxs("div", {
 					className: "flex items-end justify-between gap-4",
 					children: [/* @__PURE__ */ jsxs("div", { children: [/* @__PURE__ */ jsx(Badge, {
 						tone: "muted",
-						children: "Featured professionals"
+						children: "Ready to book?"
 					}), /* @__PURE__ */ jsx("h2", {
 						className: "mt-3 text-2xl font-semibold text-slate-900",
-						children: "People nearby who know their craft"
+						children: "Jump into a shortlist of professionals"
 					})] }), /* @__PURE__ */ jsx(Link, {
 						to: buildDestination("/search"),
 						className: "text-sm font-semibold text-[var(--color-primary)]",
 						children: "Browse professionals"
 					})]
-				}), /* @__PURE__ */ jsx("div", {
-					className: "mt-4 grid gap-4 lg:grid-cols-3",
-					children: workers.map((worker) => /* @__PURE__ */ jsx(WorkerCard, { worker }, worker.id))
+				}), /* @__PURE__ */ jsxs("div", {
+					className: "mt-5 flex flex-wrap gap-3",
+					children: [/* @__PURE__ */ jsx(Link, {
+						to: getServiceHref,
+						className: "rounded-full bg-[var(--color-primary)] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#11584f]",
+						children: "Find a pro"
+					}), /* @__PURE__ */ jsx(Link, {
+						to: offerServiceHref,
+						className: "rounded-full border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-[var(--color-primary)] hover:text-[var(--color-primary)]",
+						children: "Offer your services"
+					})]
 				})]
 			}),
 			/* @__PURE__ */ jsx("footer", {
@@ -1986,6 +2063,21 @@ var home_default = UNSAFE_withComponentProps(function Home() {
 		]
 	});
 });
+//#endregion
+//#region app/components/common/Button.tsx
+var variantClasses = {
+	primary: "bg-[var(--color-primary)] text-white shadow-[0_10px_24px_rgba(19,111,99,0.16)] hover:translate-y-[-1px] hover:bg-[#11584f]",
+	secondary: "border border-slate-200 bg-white text-[var(--color-dark)] hover:border-[var(--color-primary)]/30 hover:bg-[var(--color-surface-muted)]",
+	ghost: "text-slate-700 hover:bg-[var(--color-surface-muted)]"
+};
+function Button({ children, className = "", variant = "primary", fullWidth = false, type = "button", ...props }) {
+	return /* @__PURE__ */ jsx("button", {
+		type,
+		className: `inline-flex items-center justify-center gap-2 rounded-full px-4 py-3 text-sm font-semibold transition duration-200 focus:outline-none focus:ring-2 focus:ring-[var(--color-secondary)]/60 active:scale-[0.98] ${variantClasses[variant]} ${fullWidth ? "w-full" : ""} ${className}`.trim(),
+		...props,
+		children
+	});
+}
 //#endregion
 //#region app/components/common/Input.tsx
 function Input({ label, hint, id, className = "", ...props }) {
@@ -2342,6 +2434,164 @@ function WorkerOnboardingPage() {
 	});
 }
 //#endregion
+//#region app/api/favorites.ts
+var STORAGE_KEY = "servlink.favoriteProviders";
+function isBrowser() {
+	return typeof window !== "undefined";
+}
+function readFavoriteIds() {
+	if (!isBrowser()) return [];
+	try {
+		const raw = window.localStorage.getItem(STORAGE_KEY);
+		return raw ? JSON.parse(raw) : [];
+	} catch {
+		return [];
+	}
+}
+function writeFavoriteIds(ids) {
+	if (!isBrowser()) return;
+	window.localStorage.setItem(STORAGE_KEY, JSON.stringify(ids));
+}
+function isFavoriteProvider(providerId) {
+	return readFavoriteIds().includes(providerId);
+}
+function toggleFavoriteProvider(providerId) {
+	const current = readFavoriteIds();
+	const next = current.includes(providerId) ? current.filter((id) => id !== providerId) : [providerId, ...current];
+	writeFavoriteIds(next);
+	return next;
+}
+function getFavoriteProviders() {
+	const ids = new Set(readFavoriteIds());
+	return getMarketplaceProviders().filter((provider) => ids.has(provider.id));
+}
+//#endregion
+//#region app/utils/format.ts
+function formatCurrency(value) {
+	return new Intl.NumberFormat("en-GH", {
+		style: "currency",
+		currency: "GHS",
+		maximumFractionDigits: 0
+	}).format(value);
+}
+function formatDateTime(value) {
+	return new Intl.DateTimeFormat("en-GH", {
+		dateStyle: "medium",
+		timeStyle: "short"
+	}).format(new Date(value));
+}
+function formatStatusLabel(value) {
+	return value.replaceAll("_", " ");
+}
+//#endregion
+//#region app/components/worker/WorkerCard.tsx
+function WorkerCard({ worker }) {
+	const [favorite, setFavorite] = useState(false);
+	useEffect(() => {
+		setFavorite(isFavoriteProvider(worker.id));
+	}, [worker.id]);
+	const handleFavorite = (event) => {
+		event.preventDefault();
+		event.stopPropagation();
+		setFavorite(toggleFavoriteProvider(worker.id).includes(worker.id));
+	};
+	return /* @__PURE__ */ jsxs(Link, {
+		to: `/worker/${worker.id}`,
+		className: "group block overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white shadow-[0_10px_30px_rgba(15,23,42,0.06)] transition duration-200 hover:-translate-y-1 hover:shadow-[0_18px_40px_rgba(15,23,42,0.12)]",
+		children: [/* @__PURE__ */ jsxs("div", {
+			className: "relative aspect-[4/3] overflow-hidden p-3",
+			children: [
+				/* @__PURE__ */ jsx("img", {
+					src: worker.coverImage ?? worker.avatarUrl,
+					alt: worker.name,
+					className: "h-full w-full rounded-[1.15rem] object-cover"
+				}),
+				/* @__PURE__ */ jsx("div", {
+					className: "absolute left-4 top-4 rounded-full border border-white/70 bg-white/80 px-3 py-1 text-[11px] font-semibold tracking-[0.16em] text-slate-700 backdrop-blur",
+					children: worker.verified ? "Verified" : "Trusted"
+				}),
+				/* @__PURE__ */ jsx("button", {
+					type: "button",
+					onClick: handleFavorite,
+					"aria-pressed": favorite,
+					"aria-label": favorite ? "Remove from favorites" : "Save to favorites",
+					className: `absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-full border transition ${favorite ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-white" : "border-white/70 bg-white/85 text-slate-700 hover:border-[var(--color-primary)] hover:text-[var(--color-primary)]"}`,
+					children: /* @__PURE__ */ jsx("span", {
+						className: "text-lg",
+						children: favorite ? "♥" : "♡"
+					})
+				}),
+				/* @__PURE__ */ jsxs("div", {
+					className: "absolute inset-x-4 bottom-4 flex items-center justify-between rounded-full bg-slate-900/85 px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-white backdrop-blur",
+					children: [/* @__PURE__ */ jsx("span", { children: worker.featured ? "Featured" : "Available" }), /* @__PURE__ */ jsx("span", {
+						className: "text-[10px] font-medium normal-case tracking-[0.06em] text-slate-200",
+						children: "View profile"
+					})]
+				})
+			]
+		}), /* @__PURE__ */ jsxs("div", {
+			className: "space-y-3 px-4 pb-4 pt-3",
+			children: [
+				/* @__PURE__ */ jsxs("div", {
+					className: "flex items-start justify-between gap-3",
+					children: [/* @__PURE__ */ jsxs("div", {
+						className: "min-w-0",
+						children: [/* @__PURE__ */ jsx("h3", {
+							className: "truncate text-base font-semibold text-slate-900",
+							children: worker.name
+						}), /* @__PURE__ */ jsx("p", {
+							className: "mt-1 text-sm text-slate-500",
+							children: worker.category
+						})]
+					}), worker.verified ? /* @__PURE__ */ jsx(Badge, {
+						tone: "success",
+						children: "Verified"
+					}) : null]
+				}),
+				/* @__PURE__ */ jsxs("div", {
+					className: "flex items-center gap-1 text-sm font-medium text-slate-700",
+					children: [/* @__PURE__ */ jsx("span", {
+						className: "text-amber-500",
+						children: "★"
+					}), /* @__PURE__ */ jsxs("span", { children: [
+						worker.ratingAverage.toFixed(worker.ratingAverage % 1 === 0 ? 0 : 2),
+						" · ",
+						worker.ratingCount,
+						"+ reviews"
+					] })]
+				}),
+				/* @__PURE__ */ jsx("div", {
+					className: "flex items-center gap-2 text-sm text-slate-600",
+					children: /* @__PURE__ */ jsxs("span", { children: ["📍 ", worker.location] })
+				}),
+				/* @__PURE__ */ jsxs("div", {
+					className: "flex flex-wrap gap-2",
+					children: [worker.availableToday ? /* @__PURE__ */ jsx(Badge, {
+						tone: "success",
+						children: "Available today"
+					}) : /* @__PURE__ */ jsx(Badge, {
+						tone: "muted",
+						children: "Usually available"
+					}), /* @__PURE__ */ jsxs(Badge, {
+						tone: "muted",
+						children: [worker.distanceKm.toFixed(1), "km away"]
+					})]
+				}),
+				/* @__PURE__ */ jsxs("div", {
+					className: "flex items-center justify-between border-t border-slate-100 pt-2 text-sm",
+					children: [/* @__PURE__ */ jsx("span", {
+						className: "text-slate-500",
+						children: "Starting from"
+					}), /* @__PURE__ */ jsx("span", {
+						className: "font-semibold text-slate-900",
+						children: formatCurrency(worker.startingPrice)
+					})]
+				})
+			]
+		})]
+	});
+}
+//#endregion
 //#region app/routes/browse.tsx
 var browse_exports = /* @__PURE__ */ __exportAll({ default: () => browse_default });
 var browse_default = UNSAFE_withComponentProps(function Browse() {
@@ -2376,138 +2626,105 @@ var browse_default = UNSAFE_withComponentProps(function Browse() {
 	return /* @__PURE__ */ jsxs("section", {
 		className: "space-y-6",
 		children: [/* @__PURE__ */ jsxs(Card, {
-			className: "space-y-5",
-			children: [
-				/* @__PURE__ */ jsxs("div", {
-					className: "flex flex-wrap items-center justify-between gap-3",
-					children: [/* @__PURE__ */ jsxs("div", { children: [
-						/* @__PURE__ */ jsx(Badge, {
-							tone: "muted",
-							children: "Search"
-						}),
-						/* @__PURE__ */ jsx("h1", {
-							className: "mt-3 text-3xl font-semibold text-slate-900",
-							children: "Find the right person for the job"
-						}),
-						/* @__PURE__ */ jsx("p", {
-							className: "mt-2 text-sm text-slate-600",
-							children: "Search by service, filter by category, and sort by trust signals or distance."
-						})
-					] }), /* @__PURE__ */ jsxs(Badge, {
-						tone: "success",
-						children: [workers.length, " results"]
-					})]
-				}),
-				/* @__PURE__ */ jsxs("div", {
-					className: "grid gap-4 md:grid-cols-2 xl:grid-cols-4",
-					children: [
-						/* @__PURE__ */ jsx(Input, {
-							label: "Service",
-							value: query,
-							onChange: (event) => setQuery(event.target.value),
-							placeholder: "Barber, plumber, cleaner..."
-						}),
-						/* @__PURE__ */ jsx(Input, {
-							label: "Location",
-							value: location,
-							onChange: (event) => setLocation(event.target.value),
-							placeholder: "Accra, Tema, Kumasi"
-						}),
-						/* @__PURE__ */ jsxs("label", {
-							className: "flex flex-col gap-2 text-sm text-slate-700",
-							children: [/* @__PURE__ */ jsx("span", {
-								className: "font-medium text-slate-700",
-								children: "Category"
-							}), /* @__PURE__ */ jsxs("select", {
-								className: "rounded-2xl border border-slate-200 bg-white px-4 py-3 text-slate-900 focus:border-[var(--color-primary)]/70 focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]/20",
-								value: categoryGroup,
-								onChange: (event) => setCategoryGroup(event.target.value),
-								children: [/* @__PURE__ */ jsx("option", {
-									value: "all",
-									children: "All categories"
-								}), categories.map((item) => /* @__PURE__ */ jsx("option", {
-									value: item.id,
-									children: item.title
-								}, item.id))]
-							})]
-						}),
-						/* @__PURE__ */ jsxs("label", {
-							className: "flex flex-col gap-2 text-sm text-slate-700",
-							children: [/* @__PURE__ */ jsx("span", {
-								className: "font-medium text-slate-700",
-								children: "Sort"
-							}), /* @__PURE__ */ jsxs("select", {
-								className: "rounded-2xl border border-slate-200 bg-white px-4 py-3 text-slate-900 focus:border-[var(--color-primary)]/70 focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]/20",
-								value: sort,
-								onChange: (event) => setSort(event.target.value),
-								children: [
-									/* @__PURE__ */ jsx("option", {
-										value: "recommended",
-										children: "Recommended"
-									}),
-									/* @__PURE__ */ jsx("option", {
-										value: "highest-rated",
-										children: "Highest rated"
-									}),
-									/* @__PURE__ */ jsx("option", {
-										value: "most-reviewed",
-										children: "Most reviewed"
-									}),
-									/* @__PURE__ */ jsx("option", {
-										value: "closest",
-										children: "Closest"
-									}),
-									/* @__PURE__ */ jsx("option", {
-										value: "lowest-price",
-										children: "Lowest price"
-									}),
-									/* @__PURE__ */ jsx("option", {
-										value: "highest-price",
-										children: "Highest price"
-									})
-								]
-							})]
-						})
-					]
-				}),
-				/* @__PURE__ */ jsxs("div", {
-					className: "flex flex-wrap gap-3 text-sm",
-					children: [
-						/* @__PURE__ */ jsx("button", {
-							type: "button",
-							onClick: () => setServiceMode("all"),
-							className: `rounded-full border px-4 py-2 ${serviceMode === "all" ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-white" : "border-slate-200 bg-white text-slate-700"}`,
-							children: "All services"
-						}),
-						/* @__PURE__ */ jsx("button", {
-							type: "button",
-							onClick: () => setServiceMode("appointment"),
-							className: `rounded-full border px-4 py-2 ${serviceMode === "appointment" ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-white" : "border-slate-200 bg-white text-slate-700"}`,
-							children: "Appointment"
-						}),
-						/* @__PURE__ */ jsx("button", {
-							type: "button",
-							onClick: () => setServiceMode("on-demand"),
-							className: `rounded-full border px-4 py-2 ${serviceMode === "on-demand" ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-white" : "border-slate-200 bg-white text-slate-700"}`,
-							children: "On-demand"
-						}),
-						/* @__PURE__ */ jsx("button", {
-							type: "button",
-							onClick: () => setVerifiedOnly((value) => !value),
-							className: `rounded-full border px-4 py-2 ${verifiedOnly ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-white" : "border-slate-200 bg-white text-slate-700"}`,
-							children: "Verified only"
-						}),
-						/* @__PURE__ */ jsx("button", {
-							type: "button",
-							onClick: () => setAvailableOnly((value) => !value),
-							className: `rounded-full border px-4 py-2 ${availableOnly ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-white" : "border-slate-200 bg-white text-slate-700"}`,
-							children: "Available today"
-						})
-					]
+			className: "space-y-4",
+			children: [/* @__PURE__ */ jsx("div", {
+				className: "flex flex-wrap items-center gap-3",
+				children: /* @__PURE__ */ jsx("button", {
+					type: "button",
+					className: "rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-[var(--color-primary)] hover:text-[var(--color-primary)]",
+					children: "Filters"
 				})
-			]
+			}), /* @__PURE__ */ jsxs("div", {
+				className: "flex flex-wrap gap-2",
+				children: [
+					/* @__PURE__ */ jsx("button", {
+						type: "button",
+						onClick: () => setCategoryGroup("all"),
+						className: `rounded-full border px-4 py-2 text-sm font-medium transition ${categoryGroup === "all" ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-white" : "border-slate-200 bg-white text-slate-700 hover:border-[var(--color-primary)]/40"}`,
+						children: "All services"
+					}),
+					categories.map((item) => /* @__PURE__ */ jsx("button", {
+						type: "button",
+						onClick: () => setCategoryGroup(item.id),
+						className: `rounded-full border px-4 py-2 text-sm font-medium transition ${categoryGroup === item.id ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-white" : "border-slate-200 bg-white text-slate-700 hover:border-[var(--color-primary)]/40"}`,
+						children: item.title
+					}, item.id)),
+					/* @__PURE__ */ jsxs("div", {
+						className: "grid gap-4 md:grid-cols-2 xl:grid-cols-4",
+						children: [
+							/* @__PURE__ */ jsx(Input, {
+								label: "Service",
+								value: query,
+								onChange: (event) => setQuery(event.target.value),
+								placeholder: "Barber, plumber, cleaner..."
+							}),
+							/* @__PURE__ */ jsx(Input, {
+								label: "Location",
+								value: location,
+								onChange: (event) => setLocation(event.target.value),
+								placeholder: "Accra, Tema, Kumasi"
+							}),
+							/* @__PURE__ */ jsxs("label", {
+								className: "flex flex-col gap-2 text-sm text-slate-700",
+								children: [/* @__PURE__ */ jsx("span", {
+									className: "font-medium text-slate-700",
+									children: "Category"
+								}), /* @__PURE__ */ jsxs("select", {
+									className: "rounded-2xl border border-slate-200 bg-white px-4 py-3 text-slate-900 focus:border-[var(--color-primary)]/70 focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]/20",
+									value: categoryGroup,
+									onChange: (event) => setCategoryGroup(event.target.value),
+									children: [/* @__PURE__ */ jsx("option", {
+										value: "all",
+										children: "All categories"
+									}), categories.map((item) => /* @__PURE__ */ jsx("option", {
+										value: item.id,
+										children: item.title
+									}, item.id))]
+								})]
+							}),
+							/* @__PURE__ */ jsxs("label", {
+								className: "flex flex-col gap-2 text-sm text-slate-700",
+								children: [/* @__PURE__ */ jsx("span", {
+									className: "font-medium text-slate-700",
+									children: "Sort"
+								}), /* @__PURE__ */ jsxs("select", {
+									className: "rounded-2xl border border-slate-200 bg-white px-4 py-3 text-slate-900 focus:border-[var(--color-primary)]/70 focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]/20",
+									value: sort,
+									onChange: (event) => setSort(event.target.value),
+									children: [
+										/* @__PURE__ */ jsx("option", {
+											value: "recommended",
+											children: "Recommended"
+										}),
+										/* @__PURE__ */ jsx("option", {
+											value: "highest-rated",
+											children: "Highest rated"
+										}),
+										/* @__PURE__ */ jsx("option", {
+											value: "most-reviewed",
+											children: "Most reviewed"
+										}),
+										/* @__PURE__ */ jsx("option", {
+											value: "closest",
+											children: "Closest"
+										}),
+										/* @__PURE__ */ jsx("option", {
+											value: "lowest-price",
+											children: "Lowest price"
+										}),
+										/* @__PURE__ */ jsx("option", {
+											value: "highest-price",
+											children: "Highest price"
+										})
+									]
+								})]
+							})
+						]
+					})
+				]
+			})]
 		}), workers.length > 0 ? /* @__PURE__ */ jsx("div", {
-			className: "grid gap-4 lg:grid-cols-2",
+			className: "grid gap-5 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4",
 			children: workers.map((worker) => /* @__PURE__ */ jsx(WorkerCard, { worker }, worker.id))
 		}) : /* @__PURE__ */ jsxs(Card, {
 			className: "space-y-3 text-center",
@@ -4027,7 +4244,7 @@ var server_manifest_default = {
 			"hasClientMiddleware": false,
 			"hasDefaultExport": true,
 			"hasErrorBoundary": true,
-			"module": "/assets/root-Cz39zGqV.js",
+			"module": "/assets/root-DUlN7FuC.js",
 			"imports": [
 				"/assets/jsx-runtime-BnhFyZ6q.js",
 				"/assets/errorBoundaries-DUWmySMM.js",
@@ -4035,10 +4252,9 @@ var server_manifest_default = {
 				"/assets/BrandMark-D1v4TmOb.js",
 				"/assets/NotificationContext-DgzMhiU8.js",
 				"/assets/useAuth-BJM1ULio.js",
-				"/assets/Badge-Cc6HXCee.js",
 				"/assets/mockStore-DzMnRHwe.js"
 			],
-			"css": ["/assets/root-n2uD1-QL.css"],
+			"css": ["/assets/root-DqQpbiTl.css"],
 			"clientActionModule": void 0,
 			"clientLoaderModule": void 0,
 			"clientMiddlewareModule": void 0,
@@ -4057,22 +4273,18 @@ var server_manifest_default = {
 			"hasClientMiddleware": false,
 			"hasDefaultExport": true,
 			"hasErrorBoundary": false,
-			"module": "/assets/home-DVqymro7.js",
+			"module": "/assets/home-BhXEmxKj.js",
 			"imports": [
 				"/assets/jsx-runtime-BnhFyZ6q.js",
 				"/assets/lib-DKxloeLh.js",
 				"/assets/BrandMark-D1v4TmOb.js",
 				"/assets/useAuth-BJM1ULio.js",
-				"/assets/Badge-Cc6HXCee.js",
 				"/assets/catalog-BZWWldd_.js",
-				"/assets/Button-CsjV1m29.js",
+				"/assets/Badge-Cc6HXCee.js",
 				"/assets/Card-DWPm0yY1.js",
-				"/assets/WorkerCard-DzXxq8m4.js",
 				"/assets/errorBoundaries-DUWmySMM.js",
 				"/assets/mockStore-DzMnRHwe.js",
-				"/assets/marketplace-BEujwD3g.js",
-				"/assets/favorites-C3cZtIfX.js",
-				"/assets/format-DtYIeSBn.js"
+				"/assets/marketplace-BEujwD3g.js"
 			],
 			"css": [],
 			"clientActionModule": void 0,
@@ -4093,13 +4305,13 @@ var server_manifest_default = {
 			"hasClientMiddleware": false,
 			"hasDefaultExport": true,
 			"hasErrorBoundary": false,
-			"module": "/assets/signup-Dm_AWZtW.js",
+			"module": "/assets/signup-Dv87RemA.js",
 			"imports": [
 				"/assets/jsx-runtime-BnhFyZ6q.js",
 				"/assets/lib-DKxloeLh.js",
 				"/assets/useAuth-BJM1ULio.js",
-				"/assets/Button-CsjV1m29.js",
 				"/assets/Card-DWPm0yY1.js",
+				"/assets/Button-CsjV1m29.js",
 				"/assets/Input-CnjJp85Q.js",
 				"/assets/errorBoundaries-DUWmySMM.js",
 				"/assets/mockStore-DzMnRHwe.js"
@@ -4123,13 +4335,13 @@ var server_manifest_default = {
 			"hasClientMiddleware": false,
 			"hasDefaultExport": true,
 			"hasErrorBoundary": false,
-			"module": "/assets/login-DUNtbaQt.js",
+			"module": "/assets/login-0txPG2Xw.js",
 			"imports": [
 				"/assets/jsx-runtime-BnhFyZ6q.js",
 				"/assets/lib-DKxloeLh.js",
 				"/assets/useAuth-BJM1ULio.js",
-				"/assets/Button-CsjV1m29.js",
 				"/assets/Card-DWPm0yY1.js",
+				"/assets/Button-CsjV1m29.js",
 				"/assets/Input-CnjJp85Q.js",
 				"/assets/errorBoundaries-DUWmySMM.js",
 				"/assets/mockStore-DzMnRHwe.js"
@@ -4153,13 +4365,13 @@ var server_manifest_default = {
 			"hasClientMiddleware": false,
 			"hasDefaultExport": true,
 			"hasErrorBoundary": false,
-			"module": "/assets/onboarding.worker-CWnHLUHz.js",
+			"module": "/assets/onboarding.worker-BbRRz_9x.js",
 			"imports": [
 				"/assets/jsx-runtime-BnhFyZ6q.js",
 				"/assets/useAuth-BJM1ULio.js",
 				"/assets/Badge-Cc6HXCee.js",
-				"/assets/Button-CsjV1m29.js",
 				"/assets/Card-DWPm0yY1.js",
+				"/assets/Button-CsjV1m29.js",
 				"/assets/Input-CnjJp85Q.js",
 				"/assets/ProtectedRoute-DVKRlM8f.js",
 				"/assets/TextArea-_omni91O.js",
@@ -4184,15 +4396,15 @@ var server_manifest_default = {
 			"hasClientMiddleware": false,
 			"hasDefaultExport": true,
 			"hasErrorBoundary": false,
-			"module": "/assets/browse-DzAX44an.js",
+			"module": "/assets/browse-ASluKxEo.js",
 			"imports": [
 				"/assets/jsx-runtime-BnhFyZ6q.js",
 				"/assets/lib-DKxloeLh.js",
-				"/assets/Badge-Cc6HXCee.js",
 				"/assets/catalog-BZWWldd_.js",
+				"/assets/Badge-Cc6HXCee.js",
 				"/assets/Card-DWPm0yY1.js",
-				"/assets/WorkerCard-DzXxq8m4.js",
 				"/assets/Input-CnjJp85Q.js",
+				"/assets/WorkerCard-DKCa0NDh.js",
 				"/assets/errorBoundaries-DUWmySMM.js",
 				"/assets/marketplace-BEujwD3g.js",
 				"/assets/favorites-C3cZtIfX.js",
@@ -4217,14 +4429,14 @@ var server_manifest_default = {
 			"hasClientMiddleware": false,
 			"hasDefaultExport": true,
 			"hasErrorBoundary": false,
-			"module": "/assets/favorites-BB2HZJHs.js",
+			"module": "/assets/favorites-CNxQbESm.js",
 			"imports": [
 				"/assets/jsx-runtime-BnhFyZ6q.js",
 				"/assets/lib-DKxloeLh.js",
 				"/assets/Badge-Cc6HXCee.js",
 				"/assets/Card-DWPm0yY1.js",
 				"/assets/favorites-C3cZtIfX.js",
-				"/assets/WorkerCard-DzXxq8m4.js",
+				"/assets/WorkerCard-DKCa0NDh.js",
 				"/assets/errorBoundaries-DUWmySMM.js",
 				"/assets/marketplace-BEujwD3g.js",
 				"/assets/format-DtYIeSBn.js"
@@ -4248,12 +4460,12 @@ var server_manifest_default = {
 			"hasClientMiddleware": false,
 			"hasDefaultExport": true,
 			"hasErrorBoundary": false,
-			"module": "/assets/admin-CqrovM0e.js",
+			"module": "/assets/admin-BBVF8CMo.js",
 			"imports": [
 				"/assets/jsx-runtime-BnhFyZ6q.js",
 				"/assets/mockStore-DzMnRHwe.js",
-				"/assets/Badge-Cc6HXCee.js",
 				"/assets/marketplace-BEujwD3g.js",
+				"/assets/Badge-Cc6HXCee.js",
 				"/assets/Card-DWPm0yY1.js"
 			],
 			"css": [],
@@ -4275,14 +4487,14 @@ var server_manifest_default = {
 			"hasClientMiddleware": false,
 			"hasDefaultExport": true,
 			"hasErrorBoundary": false,
-			"module": "/assets/worker._workerId-DTnofXN3.js",
+			"module": "/assets/worker._workerId-CmGrZ9i7.js",
 			"imports": [
 				"/assets/jsx-runtime-BnhFyZ6q.js",
 				"/assets/lib-DKxloeLh.js",
-				"/assets/Badge-Cc6HXCee.js",
 				"/assets/catalog-BZWWldd_.js",
-				"/assets/Button-CsjV1m29.js",
+				"/assets/Badge-Cc6HXCee.js",
 				"/assets/Card-DWPm0yY1.js",
+				"/assets/Button-CsjV1m29.js",
 				"/assets/format-DtYIeSBn.js",
 				"/assets/errorBoundaries-DUWmySMM.js",
 				"/assets/marketplace-BEujwD3g.js"
@@ -4306,18 +4518,18 @@ var server_manifest_default = {
 			"hasClientMiddleware": false,
 			"hasDefaultExport": true,
 			"hasErrorBoundary": false,
-			"module": "/assets/request-DyoGuVBG.js",
+			"module": "/assets/request-f-PO8oEA.js",
 			"imports": [
 				"/assets/jsx-runtime-BnhFyZ6q.js",
 				"/assets/mockStore-DzMnRHwe.js",
-				"/assets/Badge-Cc6HXCee.js",
 				"/assets/catalog-BZWWldd_.js",
-				"/assets/Button-CsjV1m29.js",
+				"/assets/Badge-Cc6HXCee.js",
 				"/assets/Card-DWPm0yY1.js",
-				"/assets/format-DtYIeSBn.js",
+				"/assets/Button-CsjV1m29.js",
 				"/assets/Input-CnjJp85Q.js",
 				"/assets/ProtectedRoute-DVKRlM8f.js",
 				"/assets/TextArea-_omni91O.js",
+				"/assets/format-DtYIeSBn.js",
 				"/assets/marketplace-BEujwD3g.js",
 				"/assets/useAuth-BJM1ULio.js"
 			],
@@ -4340,15 +4552,15 @@ var server_manifest_default = {
 			"hasClientMiddleware": false,
 			"hasDefaultExport": true,
 			"hasErrorBoundary": false,
-			"module": "/assets/my-bookings-BRe6P4Mm.js",
+			"module": "/assets/my-bookings-DrBwyHgI.js",
 			"imports": [
 				"/assets/jsx-runtime-BnhFyZ6q.js",
 				"/assets/lib-DKxloeLh.js",
 				"/assets/mockStore-DzMnRHwe.js",
-				"/assets/Badge-Cc6HXCee.js",
 				"/assets/catalog-BZWWldd_.js",
-				"/assets/Button-CsjV1m29.js",
+				"/assets/Badge-Cc6HXCee.js",
 				"/assets/Card-DWPm0yY1.js",
+				"/assets/Button-CsjV1m29.js",
 				"/assets/format-DtYIeSBn.js",
 				"/assets/errorBoundaries-DUWmySMM.js",
 				"/assets/marketplace-BEujwD3g.js"
@@ -4372,13 +4584,13 @@ var server_manifest_default = {
 			"hasClientMiddleware": false,
 			"hasDefaultExport": true,
 			"hasErrorBoundary": false,
-			"module": "/assets/booking._id-uVRL32zw.js",
+			"module": "/assets/booking._id-kO0Faztg.js",
 			"imports": [
 				"/assets/jsx-runtime-BnhFyZ6q.js",
 				"/assets/lib-DKxloeLh.js",
 				"/assets/mockStore-DzMnRHwe.js",
-				"/assets/Badge-Cc6HXCee.js",
 				"/assets/catalog-BZWWldd_.js",
+				"/assets/Badge-Cc6HXCee.js",
 				"/assets/Card-DWPm0yY1.js",
 				"/assets/format-DtYIeSBn.js",
 				"/assets/errorBoundaries-DUWmySMM.js",
@@ -4403,15 +4615,15 @@ var server_manifest_default = {
 			"hasClientMiddleware": false,
 			"hasDefaultExport": true,
 			"hasErrorBoundary": false,
-			"module": "/assets/chats-B-SBvGBG.js",
+			"module": "/assets/chats-GOgXeoYo.js",
 			"imports": [
 				"/assets/jsx-runtime-BnhFyZ6q.js",
 				"/assets/mockStore-DzMnRHwe.js",
 				"/assets/Badge-Cc6HXCee.js",
-				"/assets/Button-CsjV1m29.js",
 				"/assets/Card-DWPm0yY1.js",
-				"/assets/format-DtYIeSBn.js",
-				"/assets/Input-CnjJp85Q.js"
+				"/assets/Button-CsjV1m29.js",
+				"/assets/Input-CnjJp85Q.js",
+				"/assets/format-DtYIeSBn.js"
 			],
 			"css": [],
 			"clientActionModule": void 0,
@@ -4432,19 +4644,19 @@ var server_manifest_default = {
 			"hasClientMiddleware": false,
 			"hasDefaultExport": true,
 			"hasErrorBoundary": false,
-			"module": "/assets/profile-Dea9Z6Ul.js",
+			"module": "/assets/profile-C6HO1Sd4.js",
 			"imports": [
 				"/assets/jsx-runtime-BnhFyZ6q.js",
 				"/assets/lib-DKxloeLh.js",
 				"/assets/mockStore-DzMnRHwe.js",
 				"/assets/useAuth-BJM1ULio.js",
 				"/assets/Badge-Cc6HXCee.js",
-				"/assets/Button-CsjV1m29.js",
 				"/assets/Card-DWPm0yY1.js",
-				"/assets/favorites-C3cZtIfX.js",
-				"/assets/format-DtYIeSBn.js",
+				"/assets/Button-CsjV1m29.js",
 				"/assets/Input-CnjJp85Q.js",
 				"/assets/ProtectedRoute-DVKRlM8f.js",
+				"/assets/favorites-C3cZtIfX.js",
+				"/assets/format-DtYIeSBn.js",
 				"/assets/errorBoundaries-DUWmySMM.js",
 				"/assets/marketplace-BEujwD3g.js"
 			],
@@ -4517,15 +4729,15 @@ var server_manifest_default = {
 			"hasClientMiddleware": false,
 			"hasDefaultExport": true,
 			"hasErrorBoundary": false,
-			"module": "/assets/provider-dashboard-DeMMPaie.js",
+			"module": "/assets/provider-dashboard-LM1J5tHp.js",
 			"imports": [
 				"/assets/jsx-runtime-BnhFyZ6q.js",
 				"/assets/mockStore-DzMnRHwe.js",
 				"/assets/useAuth-BJM1ULio.js",
 				"/assets/Badge-Cc6HXCee.js",
 				"/assets/Card-DWPm0yY1.js",
-				"/assets/format-DtYIeSBn.js",
-				"/assets/ProtectedRoute-DVKRlM8f.js"
+				"/assets/ProtectedRoute-DVKRlM8f.js",
+				"/assets/format-DtYIeSBn.js"
 			],
 			"css": [],
 			"clientActionModule": void 0,
@@ -4534,8 +4746,8 @@ var server_manifest_default = {
 			"hydrateFallbackModule": void 0
 		}
 	},
-	"url": "/assets/manifest-6cbaa410.js",
-	"version": "6cbaa410",
+	"url": "/assets/manifest-5e9882c2.js",
+	"version": "5e9882c2",
 	"sri": void 0
 };
 //#endregion
