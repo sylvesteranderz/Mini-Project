@@ -1,12 +1,24 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
 
 import { getFavoriteProviders } from "~/api/favorites";
+import type { MarketplaceProvider } from "~/api/marketplace";
 import { Badge } from "~/components/common/Badge";
 import { Card } from "~/components/common/Card";
 import { WorkerCard } from "~/components/worker/WorkerCard";
 
 export default function FavoritesRoute() {
-  const favorites = getFavoriteProviders();
+  const [favorites, setFavorites] = useState<MarketplaceProvider[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    getFavoriteProviders().then((result) => {
+      if (!cancelled) setFavorites(result);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   return (
     <section className="space-y-6">

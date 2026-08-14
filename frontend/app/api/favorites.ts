@@ -1,6 +1,6 @@
 import { getMarketplaceProviders, type MarketplaceProvider } from "./marketplace";
 
-const STORAGE_KEY = "servlink.favoriteProviders";
+const STORAGE_KEY = "localfix.favoriteProviders";
 
 function isBrowser() {
   return typeof window !== "undefined";
@@ -42,7 +42,8 @@ export function toggleFavoriteProvider(providerId: string) {
   return next;
 }
 
-export function getFavoriteProviders(): MarketplaceProvider[] {
+export async function getFavoriteProviders(): Promise<MarketplaceProvider[]> {
   const ids = new Set(readFavoriteIds());
-  return getMarketplaceProviders().filter((provider) => ids.has(provider.id));
+  const providers = await getMarketplaceProviders();
+  return providers.filter((provider) => ids.has(provider.id));
 }

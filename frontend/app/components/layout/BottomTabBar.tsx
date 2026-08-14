@@ -1,18 +1,23 @@
 import { Link, useLocation } from "react-router";
 
-const tabs = [
-  { to: "/", label: "Home" },
-  { to: "/search", label: "Discover" },
-  { to: "/bookings", label: "Bookings" },
-  { to: "/favorites", label: "Saved" },
-];
+import { useAuth } from "~/hooks/useAuth";
 
 export function BottomTabBar() {
   const location = useLocation();
+  const { ready, user } = useAuth();
+  const isWorker = ready && Boolean(user?.roles.includes("worker"));
+
+  const tabs = [
+    { to: "/", label: "Home" },
+    { to: "/search", label: "Discover" },
+    { to: "/bookings", label: "Bookings" },
+    { to: "/favorites", label: "Saved" },
+    ...(isWorker ? [{ to: "/dashboard", label: "Dashboard" }] : []),
+  ];
 
   return (
     <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--color-primary)]/10 bg-[rgba(255,255,255,0.96)] px-3 py-3 shadow-[0_-8px_30px_rgba(31,41,55,0.08)] backdrop-blur lg:hidden">
-      <div className="mx-auto grid max-w-7xl grid-cols-4 gap-2">
+      <div className={`mx-auto grid max-w-7xl gap-2 ${tabs.length === 5 ? "grid-cols-5" : "grid-cols-4"}`}>
         {tabs.map((tab) => {
           const active = location.pathname === tab.to || location.pathname.startsWith(`${tab.to}/`);
 

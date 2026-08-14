@@ -1,6 +1,8 @@
+import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 
 import { getWorkerById } from "~/api/catalog";
+import type { MarketplaceProvider } from "~/api/marketplace";
 import { Badge } from "~/components/common/Badge";
 import { Button } from "~/components/common/Button";
 import { Card } from "~/components/common/Card";
@@ -8,7 +10,34 @@ import { formatCurrency } from "~/utils/format";
 
 export default function WorkerProfileRoute() {
   const { workerId } = useParams();
-  const worker = workerId ? getWorkerById(workerId) : null;
+  const [worker, setWorker] = useState<MarketplaceProvider | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!workerId) {
+      setIsLoading(false);
+      return;
+    }
+    setIsLoading(true);
+    getWorkerById(workerId).then((result) => {
+      if (!cancelled) {
+        setWorker(result);
+        setIsLoading(false);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [workerId]);
+
+  if (isLoading) {
+    return (
+      <Card>
+        <p className="text-sm text-slate-500">Loading provider profile...</p>
+      </Card>
+    );
+  }
 
   if (!worker) {
     return (

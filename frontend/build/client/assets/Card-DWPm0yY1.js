@@ -1,1 +1,0 @@
-import{t as e}from"./jsx-runtime-BnhFyZ6q.js";var t=e();function n({children:e,className:n=``}){return(0,t.jsx)(`div`,{className:`rounded-[1.75rem] border border-slate-200 bg-white p-5 shadow-[0_16px_40px_rgba(31,41,55,0.06)] ${n}`.trim(),children:e})}export{n as t};

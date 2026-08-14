@@ -1,12 +1,15 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ProtectedRoute } from "~/components/ProtectedRoute";
 import { useNavigate, useParams } from "react-router";
 
 import { getWorkerById } from "~/api/catalog";
-import { createBooking } from "~/api/mockStore";
+import { insertBooking } from "~/api/db/bookings";
+import { uploadJobAttachment } from "~/api/db/storage";
+import type { MarketplaceProvider } from "~/api/marketplace";
 import { Badge } from "~/components/common/Badge";
 import { Button } from "~/components/common/Button";
 import { Card } from "~/components/common/Card";
+import { FileUpload } from "~/components/common/FileUpload";
 import { Input } from "~/components/common/Input";
 import { TextArea } from "~/components/common/TextArea";
 import { formatCurrency } from "~/utils/format";
@@ -22,21 +25,56 @@ export default function RequestRoute() {
 function RequestPage() {
   const { workerId } = useParams();
   const navigate = useNavigate();
-  const worker = workerId ? getWorkerById(workerId) : null;
-  const [serviceName, setServiceName] = useState(worker?.services[0]?.name ?? "");
+  const [worker, setWorker] = useState<MarketplaceProvider | null>(null);
+  const [isLoadingWorker, setIsLoadingWorker] = useState(true);
+  const [serviceName, setServiceName] = useState("");
   const [requestedDate, setRequestedDate] = useState("");
   const [requestedTime, setRequestedTime] = useState("");
   const [customerName, setCustomerName] = useState("");
   const [contactNumber, setContactNumber] = useState("");
-  const [location, setLocation] = useState(worker?.serviceArea ?? "");
+  const [location, setLocation] = useState("");
   const [notes, setNotes] = useState("");
   const [photoUrl, setPhotoUrl] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!workerId) {
+      setIsLoadingWorker(false);
+      return;
+    }
+    setIsLoadingWorker(true);
+    getWorkerById(workerId).then((result) => {
+      if (!cancelled) {
+        setWorker(result);
+        setIsLoadingWorker(false);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [workerId]);
+
+  useEffect(() => {
+    if (worker) {
+      setServiceName((prev) => prev || worker.services[0]?.name || "");
+      setLocation((prev) => prev || worker.serviceArea || "");
+    }
+  }, [worker]);
 
   const selectedService = useMemo(
     () => worker?.services.find((service) => service.name === serviceName) ?? worker?.services[0],
     [serviceName, worker],
   );
+
+  if (isLoadingWorker) {
+    return (
+      <Card>
+        <p className="text-sm text-slate-500">Loading provider...</p>
+      </Card>
+    );
+  }
 
   if (!worker) {
     return (
@@ -103,19 +141,32 @@ function RequestPage() {
           placeholder={worker.serviceMode === "on-demand" ? "What is wrong, what needs fixing, and what is urgent?" : "Any preferences, allergies, or timing notes?"}
         />
 
-        <Input label="Photo URL (optional)" value={photoUrl} onChange={(event) => setPhotoUrl(event.target.value)} placeholder="https://..." />
+        <FileUpload
+          label="Add job photo / issue image (optional)"
+          hint="Upload a photo to help the provider prepare"
+          onUpload={uploadJobAttachment}
+          onFileUploaded={(url) => setPhotoUrl(url)}
+        />
+
+        {submitError && (
+          <p className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+            {submitError}
+          </p>
+        )}
 
         <Button
           fullWidth
           disabled={isSubmitting}
           onClick={async () => {
             if (!selectedService || !requestedDate || !requestedTime) {
+              setSubmitError("Please select a service and choose a preferred date and time.");
               return;
             }
 
             setIsSubmitting(true);
+            setSubmitError(null);
             try {
-              const booking = await createBooking({
+              const booking = await insertBooking({
                 workerId: worker.id,
                 category: worker.category,
                 serviceName: selectedService.name,
@@ -126,12 +177,14 @@ function RequestPage() {
                 attachmentUrls: photoUrl ? [photoUrl] : [],
               });
               navigate(`/bookings/${booking.id}`);
+            } catch (err) {
+              setSubmitError(err instanceof Error ? err.message : "Could not submit booking. Please try again.");
             } finally {
               setIsSubmitting(false);
             }
           }}
         >
-          {worker.serviceMode === "on-demand" ? "Request Service" : "Confirm Booking"}
+          {isSubmitting ? "Submitting…" : (worker.serviceMode === "on-demand" ? "Request Service" : "Confirm Booking")}
         </Button>
       </Card>
 

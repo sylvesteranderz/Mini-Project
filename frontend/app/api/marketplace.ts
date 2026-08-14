@@ -1,3 +1,5 @@
+import { supabase } from "./supabase";
+
 export type ServiceMode = "appointment" | "on-demand" | "both";
 
 export type BookingType = "Book" | "Request Service" | "Either";
@@ -67,6 +69,8 @@ export type MarketplaceSearchSort =
   | "lowest-price"
   | "highest-price";
 
+// Static taxonomy used to organize categories in the UI. This is not provider
+// data, so it stays hardcoded rather than coming from Supabase.
 const categoryGroups: ProviderCategoryGroup[] = [
   {
     id: "beauty-wellness",
@@ -102,468 +106,277 @@ const categoryGroups: ProviderCategoryGroup[] = [
   },
 ];
 
-const providers: MarketplaceProvider[] = [
-  {
-    id: "provider-kwame-plumbing",
-    name: "Kwame Mensah",
-    businessName: "Apex Plumbing Co.",
-    categoryGroup: "home-services",
-    category: "Plumber",
-    location: "East Legon, Accra",
-    phone: "+233244111222",
-    distanceKm: 2.4,
-    ratingAverage: 4.9,
-    ratingCount: 128,
-    startingPrice: 150,
-    availableToday: true,
-    verified: true,
-    featured: true,
+const FALLBACK_AVATAR =
+  "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=400&q=80";
+const FALLBACK_COVER =
+  "https://images.unsplash.com/photo-1600566752355-35792bedcfea?auto=format&fit=crop&w=1400&q=80";
+
+const CACHE_TTL_MS = 15_000;
+
+type WorkerProfileRow = {
+  id: string;
+  business_name: string | null;
+  category_group: string | null;
+  category: string | null;
+  bio: string | null;
+  years_experience: number | null;
+  town: string | null;
+  radius_km: number | null;
+  starting_price: number | null;
+  service_mode: string | null;
+  location_type: string | null;
+  response_time: string | null;
+  available_today: boolean | null;
+  verified: boolean | null;
+  featured: boolean | null;
+  cover_image: string | null;
+  rating_average: number | null;
+  rating_count: number | null;
+  price_guide: unknown;
+  working_hours: unknown;
+  services: unknown;
+  gallery: unknown;
+};
+
+type ProfileRow = {
+  id: string;
+  name: string | null;
+  phone: string | null;
+  avatar_url: string | null;
+  roles: string[] | null;
+};
+
+type ReviewRow = {
+  id: string;
+  worker_id: string;
+  author_name: string;
+  rating: number;
+  comment: string;
+  created_at: string;
+};
+
+function toServiceMode(value: unknown): ServiceMode {
+  return value === "on-demand" || value === "appointment" || value === "both" ? value : "both";
+}
+
+function toLocationType(value: unknown): MarketplaceProvider["locationType"] {
+  return value === "provider location" || value === "customer location" || value === "either"
+    ? value
+    : "either";
+}
+
+function toBookingType(value: unknown): BookingType {
+  return value === "Book" || value === "Request Service" || value === "Either" ? value : "Request Service";
+}
+
+function asRecordArray(value: unknown): Record<string, unknown>[] {
+  return Array.isArray(value) ? value.filter((item): item is Record<string, unknown> => !!item && typeof item === "object") : [];
+}
+
+function normalizeServices(row: WorkerProfileRow): ProviderService[] {
+  const mapped = asRecordArray(row.services).map((item) => ({
+    name: String(item.name ?? row.category ?? "General service"),
+    description: String(item.description ?? ""),
+    duration: String(item.duration ?? "By appointment"),
+    priceFrom: Number(item.priceFrom ?? row.starting_price ?? 0),
+    bookingType: toBookingType(item.bookingType),
+    locationType: toLocationType(item.locationType ?? row.location_type),
+  }));
+
+  if (mapped.length > 0) {
+    return mapped;
+  }
+
+  const priceGuide = asRecordArray(row.price_guide);
+  if (priceGuide.length > 0) {
+    return priceGuide.map((entry) => ({
+      name: String(entry.label ?? row.category ?? "Service"),
+      description: `${row.category ?? "Service"} with ${row.business_name ?? "this provider"}.`,
+      duration: "By appointment",
+      priceFrom: Number(entry.priceFrom ?? row.starting_price ?? 0),
+      bookingType: "Request Service" as BookingType,
+      locationType: toLocationType(row.location_type),
+    }));
+  }
+
+  // No services configured yet (e.g. a worker who just signed up and hasn't
+  // completed onboarding) — synthesize one so booking flows still have
+  // something selectable instead of an empty list.
+  return [
+    {
+      name: row.category ?? "General service",
+      description: `Get in touch to discuss your ${row.category ?? "service"} needs.`,
+      duration: "By appointment",
+      priceFrom: Number(row.starting_price ?? 0),
+      bookingType: "Request Service",
+      locationType: toLocationType(row.location_type),
+    },
+  ];
+}
+
+function normalizeAvailability(row: WorkerProfileRow): MarketplaceProvider["availability"] {
+  return asRecordArray(row.working_hours)
+    .filter((item) => item.day)
+    .map((item) => ({
+      day: String(item.day),
+      hours: item.hours
+        ? String(item.hours)
+        : item.start && item.end
+          ? `${item.start} - ${item.end}`
+          : "By appointment",
+      status: item.status ? String(item.status) : undefined,
+    }));
+}
+
+function normalizeGallery(row: WorkerProfileRow): MarketplaceProvider["gallery"] {
+  return asRecordArray(row.gallery)
+    .filter((item) => item.url)
+    .map((item, index) => ({
+      id: String(item.id ?? `${row.id}-gallery-${index}`),
+      url: String(item.url),
+      caption: String(item.caption ?? ""),
+    }));
+}
+
+function buildTags(row: WorkerProfileRow): string[] {
+  const tags: string[] = [];
+  if (row.verified) tags.push("Verified");
+  if (row.featured) tags.push("Featured");
+  if (row.available_today) tags.push("Available today");
+  return tags;
+}
+
+function toProvider(row: WorkerProfileRow, profile: ProfileRow | undefined, reviews: ProviderReview[]): MarketplaceProvider {
+  const name = profile?.name ?? "LocalFix professional";
+
+  return {
+    id: row.id,
+    name,
+    businessName: row.business_name ?? name,
+    categoryGroup: row.category_group ?? "home-services",
+    category: row.category ?? "General",
+    location: row.town ?? "Accra",
+    phone: profile?.phone ?? "",
+    distanceKm: 0,
+    ratingAverage: Number(row.rating_average ?? 0),
+    ratingCount: Number(row.rating_count ?? reviews.length),
+    startingPrice: Number(row.starting_price ?? 0),
+    availableToday: Boolean(row.available_today),
+    verified: Boolean(row.verified),
+    featured: Boolean(row.featured),
     favorite: false,
-    serviceMode: "on-demand",
-    locationType: "customer location",
-    responseTime: "12 min",
-    yearsExperience: 9,
-    coverImage:
-      "https://images.unsplash.com/photo-1600566752355-35792bedcfea?auto=format&fit=crop&w=1400&q=80",
-    avatarUrl:
-      "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=400&q=80",
-    about: "Fast-response plumbing for urgent repairs, fittings, and same-day home visits.",
-    serviceArea: "East Legon, Cantonments, Airport, Madina",
-    tags: ["Emergency", "Verified", "Same-day"],
-    services: [
-      {
-        name: "Leak inspection",
-        description: "Find the source of leaks and get a clear fix plan.",
-        duration: "1 hour",
-        priceFrom: 150,
-        bookingType: "Request Service",
-        locationType: "customer location",
-      },
-      {
-        name: "Tap replacement",
-        description: "Replace worn taps and fittings with clean finish work.",
-        duration: "45 minutes",
-        priceFrom: 180,
-        bookingType: "Request Service",
-        locationType: "customer location",
-      },
-      {
-        name: "Bathroom fitting",
-        description: "Full bathroom pipe work and fixture installation.",
-        duration: "Half day",
-        priceFrom: 500,
-        bookingType: "Request Service",
-        locationType: "customer location",
-      },
-    ],
-    availability: [
-      { day: "Mon-Fri", hours: "8:00 AM - 6:00 PM", status: "Open" },
-      { day: "Sat", hours: "9:00 AM - 3:00 PM", status: "Open" },
-      { day: "Sun", hours: "Closed" },
-    ],
-    gallery: [
-      {
-        id: "kwame-gallery-1",
-        url: "https://images.unsplash.com/photo-1584622650111-993a426fbf0a?auto=format&fit=crop&w=900&q=80",
-        caption: "Bathroom pipe reroute and mixer installation.",
-      },
-      {
-        id: "kwame-gallery-2",
-        url: "https://images.unsplash.com/photo-1600566753190-17f0baa2a6c3?auto=format&fit=crop&w=900&q=80",
-        caption: "Leak repair on a busy weekday morning.",
-      },
-    ],
-    reviews: [
-      {
-        id: "kwame-review-1",
-        author: "Akosua",
-        rating: 5,
-        comment: "Came early, fixed the issue quickly, and explained everything clearly.",
-        date: "2026-07-18",
-      },
-      {
-        id: "kwame-review-2",
-        author: "Samuel",
-        rating: 5,
-        comment: "Responsive and professional. The pricing was clear before he arrived.",
-        date: "2026-07-11",
-      },
-    ],
-  },
-  {
-    id: "provider-mubarak-barber",
-    name: "Mubarak Ali",
-    businessName: "Mubarak Cuts Studio",
-    categoryGroup: "beauty-wellness",
-    category: "Barber",
-    location: "Tema Community 9",
-    phone: "+233201223344",
-    distanceKm: 3.1,
-    ratingAverage: 4.8,
-    ratingCount: 84,
-    startingPrice: 50,
-    availableToday: true,
-    verified: true,
-    featured: true,
-    favorite: true,
-    serviceMode: "appointment",
-    locationType: "provider location",
-    responseTime: "5 min",
-    yearsExperience: 7,
-    coverImage:
-      "https://images.unsplash.com/photo-1517832606299-7ae9b720a186?auto=format&fit=crop&w=1400&q=80",
-    avatarUrl:
-      "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=400&q=80",
-    about: "Sharp fades, beard trims, and private appointment slots for clients who want a clean finish.",
-    serviceArea: "Tema, Sakumono, Spintex",
-    tags: ["Book ahead", "Verified", "Featured"],
-    services: [
-      {
-        name: "Haircut",
-        description: "Classic cut with a sharp finish.",
-        duration: "30 minutes",
-        priceFrom: 50,
-        bookingType: "Book",
-        locationType: "provider location",
-      },
-      {
-        name: "Fade + beard line-up",
-        description: "Fade, beard shaping, and styling.",
-        duration: "45 minutes",
-        priceFrom: 80,
-        bookingType: "Book",
-        locationType: "provider location",
-      },
-      {
-        name: "Home service",
-        description: "Appointment visit at your preferred location.",
-        duration: "1 hour",
-        priceFrom: 120,
-        bookingType: "Either",
-        locationType: "either",
-      },
-    ],
-    availability: [
-      { day: "Mon-Sat", hours: "9:00 AM - 8:00 PM", status: "Open" },
-      { day: "Sun", hours: "10:00 AM - 2:00 PM", status: "Limited" },
-    ],
-    gallery: [
-      {
-        id: "mubarak-gallery-1",
-        url: "https://images.unsplash.com/photo-1621607512214-6825df02f0f1?auto=format&fit=crop&w=900&q=80",
-        caption: "Fresh taper fade with a clean beard line-up.",
-      },
-      {
-        id: "mubarak-gallery-2",
-        url: "https://images.unsplash.com/photo-1512690459411-b9245aed614b?auto=format&fit=crop&w=900&q=80",
-        caption: "Private studio waiting area and grooming station.",
-      },
-    ],
-    reviews: [
-      {
-        id: "mubarak-review-1",
-        author: "Nana",
-        rating: 5,
-        comment: "Professional, punctual, and the cut was exactly what I wanted.",
-        date: "2026-07-21",
-      },
-    ],
-  },
-  {
-    id: "provider-ama-cleaning",
-    name: "Ama Serwaa",
-    businessName: "Sparkle Home Care",
-    categoryGroup: "home-services",
-    category: "Cleaner",
-    location: "Madina, Accra",
-    phone: "+233550334455",
-    distanceKm: 4.2,
-    ratingAverage: 4.7,
-    ratingCount: 61,
-    startingPrice: 180,
-    availableToday: false,
-    verified: false,
-    featured: false,
-    favorite: false,
-    serviceMode: "on-demand",
-    locationType: "customer location",
-    responseTime: "18 min",
-    yearsExperience: 5,
-    coverImage:
-      "https://images.unsplash.com/photo-1527515637462-cff94eecc1ac?auto=format&fit=crop&w=1400&q=80",
-    avatarUrl:
-      "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=400&q=80",
-    about: "Deep cleaning for apartments, move-outs, and after-event tidy-ups.",
-    serviceArea: "Madina, East Legon, Legon, Adenta",
-    tags: ["On-demand", "Home care"],
-    services: [
-      {
-        name: "One-bedroom clean",
-        description: "Full tidy-up for small apartments.",
-        duration: "2 hours",
-        priceFrom: 180,
-        bookingType: "Request Service",
-        locationType: "customer location",
-      },
-      {
-        name: "Move-out clean",
-        description: "Deep clean before handover or relocation.",
-        duration: "Half day",
-        priceFrom: 320,
-        bookingType: "Request Service",
-        locationType: "customer location",
-      },
-    ],
-    availability: [
-      { day: "Mon-Fri", hours: "8:30 AM - 5:30 PM", status: "Open" },
-      { day: "Sat", hours: "9:00 AM - 2:00 PM", status: "Open" },
-    ],
-    gallery: [
-      {
-        id: "ama-gallery-1",
-        url: "https://images.unsplash.com/photo-1556911220-e15b29be8c8f?auto=format&fit=crop&w=900&q=80",
-        caption: "Post-renovation cleaning for a 2-bedroom apartment.",
-      },
-    ],
-    reviews: [
-      {
-        id: "ama-review-1",
-        author: "Esi",
-        rating: 4,
-        comment: "Reliable team and very thorough with the cleanup.",
-        date: "2026-07-14",
-      },
-    ],
-  },
-  {
-    id: "provider-joel-mechanic",
-    name: "Joel Tetteh",
-    businessName: "RoadFix Garage",
-    categoryGroup: "automotive",
-    category: "Mechanic",
-    location: "Spintex Road",
-    phone: "+233244678901",
-    distanceKm: 5.6,
-    ratingAverage: 4.9,
-    ratingCount: 96,
-    startingPrice: 220,
-    availableToday: true,
-    verified: true,
-    featured: false,
-    favorite: false,
-    serviceMode: "on-demand",
-    locationType: "customer location",
-    responseTime: "14 min",
-    yearsExperience: 12,
-    coverImage:
-      "https://images.unsplash.com/photo-1489824904134-891ab64532f1?auto=format&fit=crop&w=1400&q=80",
-    avatarUrl:
-      "https://images.unsplash.com/photo-1507591064344-4c6ce005b128?auto=format&fit=crop&w=400&q=80",
-    about: "Mobile diagnostics, roadside fixes, and full garage maintenance for daily drivers.",
-    serviceArea: "Spintex, Nungua, Teshie, La",
-    tags: ["Mobile", "Diagnostic", "Verified"],
-    services: [
-      {
-        name: "Diagnostic check",
-        description: "Quick assessment for warning lights and unusual sounds.",
-        duration: "45 minutes",
-        priceFrom: 220,
-        bookingType: "Request Service",
-        locationType: "customer location",
-      },
-      {
-        name: "Roadside jump start",
-        description: "Battery rescue and start-up support.",
-        duration: "30 minutes",
-        priceFrom: 120,
-        bookingType: "Request Service",
-        locationType: "customer location",
-      },
-    ],
-    availability: [
-      { day: "Mon-Sat", hours: "7:30 AM - 7:00 PM", status: "Open" },
-      { day: "Sun", hours: "On call", status: "Limited" },
-    ],
-    gallery: [
-      {
-        id: "joel-gallery-1",
-        url: "https://images.unsplash.com/photo-1493238792000-8113da705763?auto=format&fit=crop&w=900&q=80",
-        caption: "Front-end brake service and inspection bay.",
-      },
-    ],
-    reviews: [
-      {
-        id: "joel-review-1",
-        author: "Kofi",
-        rating: 5,
-        comment: "Solved the issue on-site and kept me updated throughout.",
-        date: "2026-07-22",
-      },
-    ],
-  },
-  {
-    id: "provider-joy-photography",
-    name: "Joy Osei",
-    businessName: "Frame & Focus Studio",
-    categoryGroup: "professional-services",
-    category: "Photographer",
-    location: "Osu, Accra",
-    phone: "+233244909090",
-    distanceKm: 1.7,
-    ratingAverage: 4.8,
-    ratingCount: 72,
-    startingPrice: 400,
-    availableToday: true,
-    verified: true,
-    featured: true,
-    favorite: false,
-    serviceMode: "appointment",
-    locationType: "provider location",
-    responseTime: "9 min",
-    yearsExperience: 6,
-    coverImage:
-      "https://images.unsplash.com/photo-1516035069371-29a1b244cc32?auto=format&fit=crop&w=1400&q=80",
-    avatarUrl:
-      "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=400&q=80",
-    about: "Portraits, product shoots, and event coverage with polished editing and delivery.",
-    serviceArea: "Osu, Airport, Ridge, Cantonments",
-    tags: ["Studio", "Events", "Featured"],
-    services: [
-      {
-        name: "Portrait session",
-        description: "Guided studio portraits for professionals and families.",
-        duration: "1 hour",
-        priceFrom: 400,
-        bookingType: "Book",
-        locationType: "provider location",
-      },
-      {
-        name: "Event coverage",
-        description: "Half-day coverage for launches, weddings, and gatherings.",
-        duration: "4 hours",
-        priceFrom: 1500,
-        bookingType: "Book",
-        locationType: "either",
-      },
-    ],
-    availability: [
-      { day: "Tue-Sat", hours: "10:00 AM - 6:00 PM", status: "Open" },
-      { day: "Sun", hours: "By request", status: "Limited" },
-    ],
-    gallery: [
-      {
-        id: "joy-gallery-1",
-        url: "https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=900&q=80",
-        caption: "Corporate headshots with neutral studio lighting.",
-      },
-      {
-        id: "joy-gallery-2",
-        url: "https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=900&q=80",
-        caption: "Outdoor lifestyle portrait session.",
-      },
-    ],
-    reviews: [
-      {
-        id: "joy-review-1",
-        author: "Mina",
-        rating: 5,
-        comment: "Beautiful light, quick delivery, and excellent direction on set.",
-        date: "2026-07-10",
-      },
-    ],
-  },
-  {
-    id: "provider-evelyn-tutor",
-    name: "Evelyn Addo",
-    businessName: "Bright Path Tutors",
-    categoryGroup: "professional-services",
-    category: "Tutor",
-    location: "Legon",
-    phone: "+233244456789",
-    distanceKm: 3.9,
-    ratingAverage: 4.9,
-    ratingCount: 54,
-    startingPrice: 90,
-    availableToday: false,
-    verified: true,
-    featured: false,
-    favorite: true,
-    serviceMode: "appointment",
-    locationType: "either",
-    responseTime: "22 min",
-    yearsExperience: 10,
-    coverImage:
-      "https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=1400&q=80",
-    avatarUrl:
-      "https://images.unsplash.com/photo-1438761681033-6461ffad8d80?auto=format&fit=crop&w=400&q=80",
-    about: "One-on-one tutoring for exam prep, math, and science support with simple lesson plans.",
-    serviceArea: "Legon, Madina, Adenta, East Legon",
-    tags: ["Exam prep", "Online", "Highly rated"],
-    services: [
-      {
-        name: "Math tutoring",
-        description: "Private support with homework and exam revision.",
-        duration: "1 hour",
-        priceFrom: 90,
-        bookingType: "Book",
-        locationType: "either",
-      },
-      {
-        name: "Science revision pack",
-        description: "Structured revision session with practice questions.",
-        duration: "90 minutes",
-        priceFrom: 140,
-        bookingType: "Book",
-        locationType: "either",
-      },
-    ],
-    availability: [
-      { day: "Mon-Thu", hours: "4:00 PM - 8:30 PM", status: "Open" },
-      { day: "Sat", hours: "9:00 AM - 1:00 PM", status: "Open" },
-    ],
-    gallery: [
-      {
-        id: "evelyn-gallery-1",
-        url: "https://images.unsplash.com/photo-1513258496099-48168024aec0?auto=format&fit=crop&w=900&q=80",
-        caption: "Focused tutoring session with clear visual aids.",
-      },
-    ],
-    reviews: [
-      {
-        id: "evelyn-review-1",
-        author: "Jeffery",
-        rating: 5,
-        comment: "Very patient and structured. Helped me improve quickly.",
-        date: "2026-07-05",
-      },
-    ],
-  },
-];
+    serviceMode: toServiceMode(row.service_mode),
+    locationType: toLocationType(row.location_type),
+    responseTime: row.response_time ?? "Usually responds within a day",
+    yearsExperience: Number(row.years_experience ?? 0),
+    coverImage: row.cover_image ?? FALLBACK_COVER,
+    avatarUrl: profile?.avatar_url ?? FALLBACK_AVATAR,
+    about: row.bio ?? "",
+    serviceArea: row.radius_km ? `${row.town ?? "Accra"} (within ${row.radius_km} km)` : row.town ?? "Accra",
+    tags: buildTags(row),
+    services: normalizeServices(row),
+    availability: normalizeAvailability(row),
+    gallery: normalizeGallery(row),
+    reviews,
+  };
+}
+
+let cachedProviders: MarketplaceProvider[] | null = null;
+let cachedAt = 0;
+let inFlight: Promise<MarketplaceProvider[]> | null = null;
+
+async function loadProviders(): Promise<MarketplaceProvider[]> {
+  const { data: workerRows, error: workerError } = await supabase.from("worker_profiles").select("*");
+
+  if (workerError || !workerRows || workerRows.length === 0) {
+    return [];
+  }
+
+  const ids = workerRows.map((row) => (row as WorkerProfileRow).id);
+
+  const [{ data: profileRows }, { data: reviewRows }] = await Promise.all([
+    supabase.from("profiles").select("id, name, phone, avatar_url, roles").in("id", ids),
+    supabase.from("reviews").select("id, worker_id, author_name, rating, comment, created_at").in("worker_id", ids),
+  ]);
+
+  const profileById = new Map((profileRows ?? []).map((row) => [row.id, row as ProfileRow]));
+
+  const reviewsByWorkerId = new Map<string, ProviderReview[]>();
+  for (const review of (reviewRows ?? []) as ReviewRow[]) {
+    const list = reviewsByWorkerId.get(review.worker_id) ?? [];
+    list.push({
+      id: review.id,
+      author: review.author_name,
+      rating: review.rating,
+      comment: review.comment,
+      date: review.created_at,
+    });
+    reviewsByWorkerId.set(review.worker_id, list);
+  }
+
+  return (workerRows as WorkerProfileRow[])
+    .filter((row) => {
+      const profile = profileById.get(row.id);
+      // profiles.roles is the source of truth for "is this account a worker";
+      // a missing profile row (trigger hasn't caught up yet) is excluded.
+      return profile?.roles?.includes("worker") ?? false;
+    })
+    .map((row) => toProvider(row, profileById.get(row.id), reviewsByWorkerId.get(row.id) ?? []));
+}
+
+async function getProviders(options: { forceRefresh?: boolean } = {}): Promise<MarketplaceProvider[]> {
+  const isStale = Date.now() - cachedAt > CACHE_TTL_MS;
+
+  if (options.forceRefresh || isStale) {
+    cachedProviders = null;
+  }
+
+  if (cachedProviders) {
+    return cachedProviders;
+  }
+
+  if (!inFlight) {
+    inFlight = loadProviders()
+      .then((providers) => {
+        cachedProviders = providers;
+        cachedAt = Date.now();
+        return providers;
+      })
+      .finally(() => {
+        inFlight = null;
+      });
+  }
+
+  return inFlight;
+}
 
 function normalize(value: string) {
   return value.toLowerCase().trim();
 }
 
-export function getMarketplaceCategories() {
+export async function getMarketplaceCategories() {
+  const providers = await getProviders();
   return categoryGroups.map((group) => ({
     ...group,
     providerCount: providers.filter((provider) => provider.categoryGroup === group.id).length,
   }));
 }
 
-export function getMarketplaceProviders() {
-  return [...providers];
+export async function getMarketplaceProviders(): Promise<MarketplaceProvider[]> {
+  return [...(await getProviders())];
 }
 
-export function getMarketplaceProviderById(id: string) {
+export async function getMarketplaceProviderById(id: string): Promise<MarketplaceProvider | null> {
+  const providers = await getProviders();
   return providers.find((provider) => provider.id === id) ?? null;
 }
 
-export function getFeaturedProviders() {
+export async function getFeaturedProviders(): Promise<MarketplaceProvider[]> {
+  const providers = await getProviders();
   return providers.filter((provider) => provider.featured || provider.verified).slice(0, 4);
 }
 
-export function searchMarketplaceProviders(filters: {
+export async function searchMarketplaceProviders(filters: {
   query?: string;
   categoryGroup?: string;
   category?: string;
@@ -573,7 +386,9 @@ export function searchMarketplaceProviders(filters: {
   availableOnly?: boolean;
   featuredOnly?: boolean;
   sort?: MarketplaceSearchSort;
-}) {
+}): Promise<MarketplaceProvider[]> {
+  const providers = await getProviders();
+
   const query = normalize(filters.query ?? "");
   const location = normalize(filters.location ?? "");
   const categoryGroup = filters.categoryGroup ?? "all";
@@ -624,4 +439,15 @@ export function searchMarketplaceProviders(filters: {
         return Number(right.featured) - Number(left.featured) || Number(right.verified) - Number(left.verified) || right.ratingAverage - left.ratingAverage;
     }
   });
+}
+
+export async function updateProviderVerification(id: string, verified: boolean): Promise<MarketplaceProvider | null> {
+  const { error } = await supabase.from("worker_profiles").update({ verified }).eq("id", id);
+
+  if (error) {
+    return null;
+  }
+
+  await getProviders({ forceRefresh: true });
+  return getMarketplaceProviderById(id);
 }

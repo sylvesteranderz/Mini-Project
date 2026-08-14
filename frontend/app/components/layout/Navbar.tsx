@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useLocation } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 
 import { BrandMark } from "~/components/common/BrandMark";
 import { useNotifications } from "~/context/NotificationContext";
@@ -9,18 +9,31 @@ export function Navbar() {
   const { user, ready, logout } = useAuth();
   const { notifications, unreadCount, markRead } = useNotifications();
   const location = useLocation();
+  const navigate = useNavigate();
   const menuRef = useRef<HTMLDivElement>(null);
   const [activeDropdown, setActiveDropdown] = useState<"menu" | "notifications" | null>(null);
   const [showPromoDialog, setShowPromoDialog] = useState(false);
   const [promoCode, setPromoCode] = useState("");
+  const [navSearchQuery, setNavSearchQuery] = useState("");
 
   const compact = location.pathname.startsWith("/login") || location.pathname.startsWith("/signup");
   const activePath = location.pathname;
+  const isWorker = ready && Boolean(user?.roles.includes("worker"));
   const navItems = [
     { id: "discover", label: "Discover", to: "/search", icon: "◎" },
     { id: "saved", label: "Saved", to: "/favorites", icon: "🔖" },
     { id: "bookings", label: "Bookings", to: "/bookings", icon: "📅" },
+    ...(isWorker ? [{ id: "dashboard", label: "Dashboard", to: "/dashboard", icon: "📊" }] : []),
   ];
+
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (navSearchQuery.trim()) {
+      navigate(`/search?query=${encodeURIComponent(navSearchQuery.trim())}`);
+    } else {
+      navigate("/search");
+    }
+  };
 
   const closeDropdown = () => setActiveDropdown(null);
 
@@ -73,15 +86,19 @@ export function Navbar() {
 
           {!compact && (
             <nav className="hidden min-w-0 flex-1 items-center justify-center px-6 md:flex md:flex-col md:gap-3">
-              <label className="flex w-full max-w-xl items-center gap-3 rounded-full border border-slate-200 bg-white px-4 py-3 shadow-[0_10px_25px_rgba(19,111,99,0.08)]">
-                <span className="text-sm text-slate-500">Search</span>
-                <input
-                  type="search"
-                  placeholder="Electrician, plumber, barber, carpenter..."
-                  className="w-full bg-transparent text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none"
-                  aria-label="Search services"
-                />
-              </label>
+              <form onSubmit={handleSearchSubmit} className="w-full max-w-xl">
+                <label className="flex w-full items-center gap-3 rounded-full border border-slate-200 bg-white px-4 py-3 shadow-[0_10px_25px_rgba(19,111,99,0.08)]">
+                  <span className="text-sm text-slate-500">Search</span>
+                  <input
+                    type="search"
+                    value={navSearchQuery}
+                    onChange={(e) => setNavSearchQuery(e.target.value)}
+                    placeholder="Electrician, plumber, barber, carpenter..."
+                    className="w-full bg-transparent text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none"
+                    aria-label="Search services"
+                  />
+                </label>
+              </form>
               <div className="flex flex-wrap items-center justify-center gap-3 text-sm font-medium">
                 {navItems.map((item) => {
                   const isActive = item.to === "/search" ? activePath.startsWith("/search") || activePath === "/" : activePath.startsWith(item.to);
@@ -214,9 +231,11 @@ export function Navbar() {
                   <MenuLink to="/#support" onClick={closeDropdown}>
                     Help Center
                   </MenuLink>
-                  <MenuLink to="/signup?role=worker&next=%2Fonboarding%2Fworker" onClick={closeDropdown}>
-                    Become a Provider
-                  </MenuLink>
+                  {ready && user && !user.roles.includes("worker") && (
+                    <MenuLink to="/signup?role=worker&next=%2Fonboarding%2Fworker" onClick={closeDropdown}>
+                      Become a Provider
+                    </MenuLink>
+                  )}
                   <MenuButton
                     onClick={() => {
                       closeDropdown();
@@ -225,12 +244,17 @@ export function Navbar() {
                   >
                     Promo code
                   </MenuButton>
-                  <MenuLink to="/login" onClick={closeDropdown}>
-                    Sign in
-                  </MenuLink>
-                  <MenuLink to="/signup" onClick={closeDropdown}>
-                    Sign up
-                  </MenuLink>
+
+                  {ready && !user && (
+                    <>
+                      <MenuLink to="/login" onClick={closeDropdown}>
+                        Sign in
+                      </MenuLink>
+                      <MenuLink to="/signup" onClick={closeDropdown}>
+                        Sign up
+                      </MenuLink>
+                    </>
+                  )}
 
                   {ready && user && (
                     <>

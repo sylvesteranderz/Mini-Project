@@ -1,7 +1,8 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 
 import { getCategories, getFeaturedProvidersList } from "~/api/catalog";
+import { getFavoriteProviderIds, toggleFavoriteProvider } from "~/api/favorites";
 import type { MarketplaceProvider } from "~/api/marketplace";
 import { BrandMark } from "~/components/common/BrandMark";
 import { Badge } from "~/components/common/Badge";
@@ -21,11 +22,28 @@ function buildDestination(pathname: string, category?: string) {
 
 export default function Home() {
   const { user } = useAuth();
-  const workers = getFeaturedProvidersList();
-  const categories = getCategories().slice(0, 6);
+  const [workers, setWorkers] = useState<MarketplaceProvider[]>([]);
+  const [categories, setCategories] = useState<Awaited<ReturnType<typeof getCategories>>>([]);
   const nearbyRef = useRef<HTMLDivElement>(null);
   const featuredRef = useRef<HTMLDivElement>(null);
-  const [favorites, setFavorites] = useState<Record<string, boolean>>({});
+  const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    setFavoriteIds(getFavoriteProviderIds());
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    getFeaturedProvidersList().then((result) => {
+      if (!cancelled) setWorkers(result);
+    });
+    getCategories().then((result) => {
+      if (!cancelled) setCategories(result.slice(0, 6));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const getServiceHref = user
     ? buildDestination("/search")
@@ -47,11 +65,12 @@ export default function Home() {
   };
 
   const toggleFavorite = (id: string) => {
-    setFavorites((current) => ({ ...current, [id]: !current[id] }));
+    const next = toggleFavoriteProvider(id);
+    setFavoriteIds(next);
   };
 
   const renderProfileCard = (worker: MarketplaceProvider, isFeatured: boolean) => {
-    const isFavorite = Boolean(favorites[worker.id]);
+    const isFavorite = favoriteIds.includes(worker.id);
 
     return (
       <article
@@ -256,7 +275,7 @@ export default function Home() {
           <div>
             <div className="flex items-center gap-3">
               <BrandMark size="sm" className="ring-1 ring-white/15" />
-              <p className="font-display text-2xl font-semibold">ServLink</p>
+              <p className="font-display text-2xl font-semibold">LocalFix</p>
             </div>
             <p className="mt-2 max-w-2xl text-sm text-slate-300">Finding a trusted artisan should feel simple, warm, and immediate.</p>
           </div>

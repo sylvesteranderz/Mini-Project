@@ -1,41 +1,92 @@
+import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 
 import { getWorkerById } from "~/api/catalog";
-import { getBookingById, getCurrentUser } from "~/api/mockStore";
+import { fetchBookingById, updateBookingStatus } from "~/api/db/bookings";
+import type { MarketplaceProvider } from "~/api/marketplace";
+import type { Booking } from "~/api/mockStore";
 import { Badge } from "~/components/common/Badge";
+import { Button } from "~/components/common/Button";
 import { Card } from "~/components/common/Card";
 import { BookingStatusGate } from "~/components/BookingStatusGate";
+import { useAuth } from "~/hooks/useAuth";
 import { buildWhatsAppLink } from "~/utils/buildWhatsAppLink";
 import { formatDateTime, formatStatusLabel } from "~/utils/format";
 
 export default function BookingDetailRoute() {
   const { id } = useParams();
-  const booking = id ? getBookingById(id) : null;
+  const { user } = useAuth();
+  const [booking, setBooking] = useState<Booking | null>(null);
+  const [worker, setWorker] = useState<MarketplaceProvider | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [statusUpdating, setStatusUpdating] = useState(false);
+
+  useEffect(() => {
+    if (id) {
+      setLoading(true);
+      fetchBookingById(id).then((data) => {
+        setBooking(data);
+        setLoading(false);
+      });
+    }
+  }, [id]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!booking) {
+      return;
+    }
+    getWorkerById(booking.workerId).then((result) => {
+      if (!cancelled) setWorker(result);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [booking?.workerId]);
+
+  if (loading && !booking) {
+    return (
+      <Card>
+        <p className="text-sm text-slate-500">Loading booking details...</p>
+      </Card>
+    );
+  }
 
   if (!booking) {
     return (
       <Card>
         <h1 className="text-3xl font-semibold text-slate-900">Booking not found</h1>
-        <p className="mt-2 text-sm text-slate-600">That booking does not exist yet in this local mock store.</p>
+        <p className="mt-2 text-sm text-slate-600">That booking does not exist yet.</p>
+        <Link to="/bookings" className="mt-4 inline-flex text-sm font-semibold text-[var(--color-primary)]">
+          Back to my bookings
+        </Link>
       </Card>
     );
   }
 
-  const worker = getWorkerById(booking.workerId);
-  const currentUser = getCurrentUser();
   const whatsappUrl = worker
     ? buildWhatsAppLink(
         worker.phone,
-        `Hi ${worker.name}, I have a ServLink booking update for ${booking.description}.`,
+        `Hi ${worker.name}, I have a LocalFix booking update for ${booking.description}.`,
       )
     : "#";
+
+  const isWorker = user?.id === booking.workerId;
+  const isCustomer = user?.id === booking.customerId;
+
+  const handleStatusChange = async (newStatus: "confirmed" | "cancelled" | "completed") => {
+    setStatusUpdating(true);
+    await updateBookingStatus(booking.id, newStatus);
+    setBooking((prev) => (prev ? { ...prev, status: newStatus } : null));
+    setStatusUpdating(false);
+  };
 
   return (
     <section className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
       <Card className="space-y-4">
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone="muted">Booking details</Badge>
-          <Badge tone={booking.status === "confirmed" ? "success" : "warning"}>
+          <Badge tone={booking.status === "confirmed" || booking.status === "completed" ? "success" : "warning"}>
             {formatStatusLabel(booking.status)}
           </Badge>
         </div>
@@ -58,6 +109,37 @@ export default function BookingDetailRoute() {
           </div>
         )}
 
+        {/* Action Controls for Customer / Provider */}
+        <div className="flex flex-wrap gap-3 border-t border-slate-100 pt-4">
+          {booking.status === "requested" && isWorker && (
+            <Button
+              disabled={statusUpdating}
+              onClick={() => handleStatusChange("confirmed")}
+            >
+              Confirm request
+            </Button>
+          )}
+
+          {booking.status === "confirmed" && isWorker && (
+            <Button
+              disabled={statusUpdating}
+              onClick={() => handleStatusChange("completed")}
+            >
+              Mark completed
+            </Button>
+          )}
+
+          {booking.status !== "cancelled" && booking.status !== "completed" && (isCustomer || isWorker) && (
+            <Button
+              variant="secondary"
+              disabled={statusUpdating}
+              onClick={() => handleStatusChange("cancelled")}
+            >
+              Cancel booking
+            </Button>
+          )}
+        </div>
+
         <BookingStatusGate
           status={booking.status}
           fallback={
@@ -74,13 +156,13 @@ export default function BookingDetailRoute() {
               href={whatsappUrl}
               target="_blank"
               rel="noreferrer"
-              className="rounded-full bg-[var(--color-primary)] px-4 py-3 text-center text-sm font-semibold text-white"
+              className="rounded-full bg-[var(--color-primary)] px-4 py-3 text-center text-sm font-semibold text-white transition hover:bg-[#11584f]"
             >
               Chat on WhatsApp
             </a>
             <a
               href={`tel:${worker?.phone ?? ""}`}
-              className="rounded-full border border-slate-200 bg-white px-4 py-3 text-center text-sm font-semibold text-slate-700"
+              className="rounded-full border border-slate-200 bg-white px-4 py-3 text-center text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
             >
               Reveal phone number
             </a>
@@ -89,14 +171,12 @@ export default function BookingDetailRoute() {
       </Card>
 
       <Card className="space-y-4">
-        <Badge tone="muted">Worker</Badge>
-        <h2 className="text-xl font-semibold text-slate-900">{worker?.name ?? "Unknown provider"}</h2>
-        <p className="text-sm text-slate-600">{worker?.location ?? "Unknown location"}</p>
-        {currentUser && (
-          <Link to={`/chat/${booking.id}`} className="inline-flex rounded-full bg-[var(--color-primary)] px-4 py-3 text-sm font-semibold text-white">
-            Open booking chat
-          </Link>
-        )}
+        <Badge tone="muted">Provider</Badge>
+        <h2 className="text-xl font-semibold text-slate-900">{worker?.name ?? "Professional"}</h2>
+        <p className="text-sm text-slate-600">{worker?.location ?? "Ghana"}</p>
+        <Link to={`/chat/${booking.id}`} className="inline-flex w-full justify-center rounded-full bg-[var(--color-primary)] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#11584f]">
+          Open booking chat
+        </Link>
       </Card>
     </section>
   );

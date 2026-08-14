@@ -2,29 +2,36 @@ import { createContext, useContext, useEffect, useMemo, useState } from "react";
 
 import {
   addRole,
-  getCurrentUser,
   getCurrentWorkerProfile,
   logIn,
   logOut,
+  mapSupabaseUser,
   resetPassword,
   signUp,
   updateMe,
   updateWorkerProfile,
 } from "~/api/auth";
-import type { Role, User, WorkerProfile } from "~/api/mockStore";
+import { supabase } from "~/api/supabase";
+import { syncUserToMockStore, type Role, type User, type WorkerProfile } from "~/api/mockStore";
 
 type AuthContextValue = {
   ready: boolean;
   user: User | null;
   workerProfile: WorkerProfile | null;
   login: (email: string, password: string) => Promise<void>;
-  signup: (input: { name: string; email: string; phone: string; password: string; role: Role }) => Promise<void>;
+  signup: (input: {
+    name: string;
+    email: string;
+    phone: string;
+    password: string;
+    role: Role;
+  }) => Promise<{ needsEmailConfirmation: boolean }>;
   logout: () => Promise<void>;
   resetUserPassword: (email: string) => Promise<void>;
   updateAccount: (patch: Partial<Pick<User, "name" | "phone" | "avatarUrl" | "roles">>) => Promise<void>;
   updateProfile: (patch: Partial<WorkerProfile>) => Promise<void>;
   enableRole: (role: Role) => Promise<void>;
-  refresh: () => void;
+  refresh: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -34,15 +41,38 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [workerProfile, setWorkerProfile] = useState<WorkerProfile | null>(null);
 
-  const refresh = () => {
-    const currentUser = getCurrentUser();
-    setUser(currentUser);
-    setWorkerProfile(currentUser ? getCurrentWorkerProfile(currentUser.id) : null);
+  const applyUser = (mappedUser: User | null) => {
+    setUser(mappedUser);
+    syncUserToMockStore(mappedUser);
+    setWorkerProfile(mappedUser ? getCurrentWorkerProfile(mappedUser.id) : null);
+  };
+
+  const refresh = async () => {
+    const { data: { session } } = await supabase.auth.getSession();
+    const mapped = mapSupabaseUser(session?.user ?? null);
+    applyUser(mapped);
   };
 
   useEffect(() => {
-    refresh();
-    setReady(true);
+    // Initial session load
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      const mapped = mapSupabaseUser(session?.user ?? null);
+      applyUser(mapped);
+      setReady(true);
+    });
+
+    // Realtime auth listener
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(
+      async (_event, session) => {
+        const mapped = mapSupabaseUser(session?.user ?? null);
+        applyUser(mapped);
+        setReady(true);
+      }
+    );
+
+    return () => {
+      subscription.unsubscribe();
+    };
   }, []);
 
   const value = useMemo<AuthContextValue>(
@@ -52,30 +82,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       workerProfile,
       login: async (email, password) => {
         await logIn(email, password);
-        refresh();
+        await refresh();
       },
       signup: async (input) => {
-        await signUp(input);
-        refresh();
+        const result = await signUp(input);
+        await refresh();
+        return { needsEmailConfirmation: result.needsEmailConfirmation };
       },
       logout: async () => {
         await logOut();
-        refresh();
+        applyUser(null);
       },
       resetUserPassword: async (email) => {
         await resetPassword(email);
       },
       updateAccount: async (patch) => {
-        await updateMe(patch);
-        refresh();
+        const updated = await updateMe(patch);
+        applyUser(updated);
       },
       updateProfile: async (patch) => {
         await updateWorkerProfile(patch);
-        refresh();
+        if (user) {
+          setWorkerProfile(getCurrentWorkerProfile(user.id));
+        }
       },
       enableRole: async (role) => {
-        await addRole(role);
-        refresh();
+        const updated = await addRole(role);
+        applyUser(updated);
       },
       refresh,
     }),

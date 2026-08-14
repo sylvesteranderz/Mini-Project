@@ -32,11 +32,11 @@ export const links: Route.LinksFunction = () => [
 ];
 
 export const meta: Route.MetaFunction = () => [
-  { title: "ServLink" },
+  { title: "LocalFix" },
   {
     name: "description",
     content:
-      "ServLink helps people quickly find and book trusted local professionals for everyday services.",
+      "LocalFix helps people quickly find and book trusted local professionals for everyday services.",
   },
 ];
 
@@ -104,7 +104,7 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
       <div className="w-full rounded-[2rem] border border-slate-200 bg-white p-6 shadow-soft">
         <div className="flex items-center gap-3">
           <BrandMark size="sm" />
-          <p className="text-sm uppercase tracking-[0.3em] text-[var(--color-primary)]">ServLink</p>
+          <p className="text-sm uppercase tracking-[0.3em] text-[var(--color-primary)]">LocalFix</p>
         </div>
         <h1 className="mt-3 text-4xl font-semibold text-slate-900">{message}</h1>
         <p className="mt-3 text-sm leading-6 text-slate-600">{details}</p>
