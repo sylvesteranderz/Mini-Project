@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router";
 
 const heroImages = [
   "/cleaner.jpg",
@@ -35,18 +36,18 @@ export function Welcome() {
           </p>
 
           <div className="mt-8 flex flex-wrap gap-3">
-            <a
-              href="/signup"
+            <Link
+              to="/signup"
               className="rounded-full bg-[var(--color-primary)] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[var(--color-primary)]/90"
             >
               Get started
-            </a>
-            <a
-              href="/browse"
+            </Link>
+            <Link
+              to="/search"
               className="rounded-full border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-700 transition hover:border-[var(--color-primary)] hover:text-[var(--color-primary)]"
             >
               Browse services
-            </a>
+            </Link>
           </div>
 
           <div className="mt-8 flex flex-wrap gap-3 text-sm text-slate-600">

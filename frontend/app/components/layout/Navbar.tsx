@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate } from "react-router";
 import { BrandMark } from "~/components/common/BrandMark";
 import { useNotifications } from "~/context/NotificationContext";
 import { useAuth } from "~/hooks/useAuth";
+import { ADMIN_EMAILS } from "~/lib/adminEmails";
 
 export function Navbar() {
   const { user, ready, logout } = useAuth();
@@ -262,6 +263,11 @@ export function Navbar() {
                       <MenuLink to="/profile" onClick={closeDropdown}>
                         Profile
                       </MenuLink>
+                      {ADMIN_EMAILS.includes(user.email) && (
+                        <MenuLink to="/admin" onClick={closeDropdown}>
+                          Admin Panel
+                        </MenuLink>
+                      )}
                       <MenuButton
                         onClick={() => {
                           closeDropdown();
