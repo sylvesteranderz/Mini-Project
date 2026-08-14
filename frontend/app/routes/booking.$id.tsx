@@ -5,9 +5,11 @@ import { getWorkerById } from "~/api/catalog";
 import { fetchBookingById, updateBookingStatus } from "~/api/db/bookings";
 import type { MarketplaceProvider } from "~/api/marketplace";
 import type { Booking } from "~/api/mockStore";
+import { fetchReviewFor, submitReview, type Review } from "~/api/reviews";
 import { Badge } from "~/components/common/Badge";
 import { Button } from "~/components/common/Button";
 import { Card } from "~/components/common/Card";
+import { TextArea } from "~/components/common/TextArea";
 import { BookingStatusGate } from "~/components/BookingStatusGate";
 import { useAuth } from "~/hooks/useAuth";
 import { buildWhatsAppLink } from "~/utils/buildWhatsAppLink";
@@ -20,6 +22,12 @@ export default function BookingDetailRoute() {
   const [worker, setWorker] = useState<MarketplaceProvider | null>(null);
   const [loading, setLoading] = useState(true);
   const [statusUpdating, setStatusUpdating] = useState(false);
+  const [existingReview, setExistingReview] = useState<Review | null>(null);
+  const [isLoadingReview, setIsLoadingReview] = useState(false);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState("");
+  const [isSubmittingReview, setIsSubmittingReview] = useState(false);
+  const [reviewError, setReviewError] = useState<string | null>(null);
 
   useEffect(() => {
     if (id) {
@@ -43,6 +51,23 @@ export default function BookingDetailRoute() {
       cancelled = true;
     };
   }, [booking?.workerId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!booking || booking.status !== "completed" || !user || user.id !== booking.customerId) {
+      return;
+    }
+    setIsLoadingReview(true);
+    fetchReviewFor(booking.workerId, user.id).then((result) => {
+      if (!cancelled) {
+        setExistingReview(result);
+        setIsLoadingReview(false);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [booking?.status, booking?.workerId, booking?.customerId, user?.id]);
 
   if (loading && !booking) {
     return (
@@ -79,6 +104,27 @@ export default function BookingDetailRoute() {
     await updateBookingStatus(booking.id, newStatus);
     setBooking((prev) => (prev ? { ...prev, status: newStatus } : null));
     setStatusUpdating(false);
+  };
+
+  const handleSubmitReview = async () => {
+    if (!reviewComment.trim()) {
+      setReviewError("Please write a short comment about your experience.");
+      return;
+    }
+    setIsSubmittingReview(true);
+    setReviewError(null);
+    try {
+      const review = await submitReview({
+        workerId: booking.workerId,
+        rating: reviewRating,
+        comment: reviewComment.trim(),
+      });
+      setExistingReview(review);
+    } catch (err) {
+      setReviewError(err instanceof Error ? err.message : "Could not submit your review. Please try again.");
+    } finally {
+      setIsSubmittingReview(false);
+    }
   };
 
   return (
@@ -170,14 +216,70 @@ export default function BookingDetailRoute() {
         </BookingStatusGate>
       </Card>
 
-      <Card className="space-y-4">
-        <Badge tone="muted">Provider</Badge>
-        <h2 className="text-xl font-semibold text-slate-900">{worker?.name ?? "Professional"}</h2>
-        <p className="text-sm text-slate-600">{worker?.location ?? "Ghana"}</p>
-        <Link to={`/chat/${booking.id}`} className="inline-flex w-full justify-center rounded-full bg-[var(--color-primary)] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#11584f]">
-          Open booking chat
-        </Link>
-      </Card>
+      <div className="space-y-6">
+        <Card className="space-y-4">
+          <Badge tone="muted">Provider</Badge>
+          <h2 className="text-xl font-semibold text-slate-900">{worker?.name ?? "Professional"}</h2>
+          <p className="text-sm text-slate-600">{worker?.location ?? "Ghana"}</p>
+          <Link to={`/chat/${booking.id}`} className="inline-flex w-full justify-center rounded-full bg-[var(--color-primary)] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#11584f]">
+            Open booking chat
+          </Link>
+        </Card>
+
+        {booking.status === "completed" && isCustomer && (
+          <Card className="space-y-4">
+            <Badge tone="muted">Your review</Badge>
+            {isLoadingReview ? (
+              <p className="text-sm text-slate-500">Checking for your review...</p>
+            ) : existingReview ? (
+              <div className="space-y-2">
+                <div className="flex items-center gap-1 text-lg">
+                  <span className="text-amber-500">{"★".repeat(existingReview.rating)}</span>
+                  <span className="text-slate-300">{"★".repeat(5 - existingReview.rating)}</span>
+                </div>
+                <p className="text-sm text-slate-600">{existingReview.comment}</p>
+                <p className="text-xs uppercase tracking-[0.18em] text-slate-500">
+                  Submitted {formatDateTime(existingReview.createdAt)}
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <p className="text-sm text-slate-600">How was your experience with {worker?.name ?? "this provider"}?</p>
+                <div className="flex items-center gap-1">
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <button
+                      key={star}
+                      type="button"
+                      onClick={() => setReviewRating(star)}
+                      aria-label={`${star} star${star > 1 ? "s" : ""}`}
+                      className={`text-2xl leading-none transition ${star <= reviewRating ? "text-amber-500" : "text-slate-300 hover:text-amber-300"}`}
+                    >
+                      ★
+                    </button>
+                  ))}
+                </div>
+                <TextArea
+                  label="Your review"
+                  value={reviewComment}
+                  onChange={(event) => {
+                    setReviewComment(event.target.value);
+                    setReviewError(null);
+                  }}
+                  placeholder="What was it like working with this provider?"
+                />
+                {reviewError && (
+                  <p className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+                    {reviewError}
+                  </p>
+                )}
+                <Button fullWidth disabled={isSubmittingReview} onClick={handleSubmitReview}>
+                  {isSubmittingReview ? "Submitting…" : "Submit review"}
+                </Button>
+              </div>
+            )}
+          </Card>
+        )}
+      </div>
     </section>
   );
 }
