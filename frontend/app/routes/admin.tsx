@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router";
+import { Link, Navigate } from "react-router";
 
 import { getMarketplaceProviders, updateProviderVerification, type MarketplaceProvider } from "~/api/marketplace";
 import { getBookingsForCurrentUser } from "~/api/mockStore";
@@ -8,6 +8,7 @@ import { Button } from "~/components/common/Button";
 import { Card } from "~/components/common/Card";
 import { ProtectedRoute } from "~/components/ProtectedRoute";
 import { useAuth } from "~/hooks/useAuth";
+import { ADMIN_EMAILS } from "~/lib/adminEmails";
 
 export default function AdminRoute() {
   return (
@@ -19,6 +20,10 @@ export default function AdminRoute() {
 
 function AdminPage() {
   const { user } = useAuth();
+
+  if (!user || !ADMIN_EMAILS.includes(user.email)) {
+    return <Navigate to="/" replace />;
+  }
   const [providers, setProviders] = useState<MarketplaceProvider[]>([]);
   const [filter, setFilter] = useState<"all" | "pending" | "verified">("all");
   const bookings = getBookingsForCurrentUser("all");
