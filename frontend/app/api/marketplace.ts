@@ -111,6 +111,62 @@ const FALLBACK_AVATAR =
 const FALLBACK_COVER =
   "https://images.unsplash.com/photo-1600566752355-35792bedcfea?auto=format&fit=crop&w=1400&q=80";
 
+// One representative photo per specific trade, matched against worker_profiles.category
+// by keyword (category is free text, not an enum, so this can't be an exact-match lookup).
+const CATEGORY_COVER_THEMES: { keywords: string[]; url: string }[] = [
+  {
+    keywords: ["plumb"],
+    url: "https://images.unsplash.com/photo-1600566752355-35792bedcfea?auto=format&fit=crop&w=1400&q=80",
+  },
+  {
+    keywords: ["electric"],
+    url: "https://images.unsplash.com/photo-1621905251189-08b45d6a269e?auto=format&fit=crop&w=1400&q=80",
+  },
+  {
+    keywords: ["barber", "hair", "salon", "nail", "makeup", "massage", "beauty"],
+    url: "https://images.unsplash.com/photo-1517832606299-7ae9b720a186?auto=format&fit=crop&w=1400&q=80",
+  },
+  {
+    keywords: ["clean"],
+    url: "https://images.unsplash.com/photo-1527515637462-cff94eecc1ac?auto=format&fit=crop&w=1400&q=80",
+  },
+  {
+    keywords: ["mechanic", "auto", "car", "tire", "garage"],
+    url: "https://images.unsplash.com/photo-1489824904134-891ab64532f1?auto=format&fit=crop&w=1400&q=80",
+  },
+  {
+    keywords: ["photo"],
+    url: "https://images.unsplash.com/photo-1516035069371-29a1b244cc32?auto=format&fit=crop&w=1400&q=80",
+  },
+  {
+    keywords: ["tutor", "teach", "lesson", "design", "event"],
+    url: "https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=1400&q=80",
+  },
+];
+
+// Broader fallback for a category that doesn't match any specific theme above —
+// keyed by the fixed 4-value category_group taxonomy instead of free-text category.
+const CATEGORY_GROUP_COVER_IMAGES: Record<string, string> = {
+  "home-services": "https://images.unsplash.com/photo-1600566752355-35792bedcfea?auto=format&fit=crop&w=1400&q=80",
+  "beauty-wellness": "https://images.unsplash.com/photo-1517832606299-7ae9b720a186?auto=format&fit=crop&w=1400&q=80",
+  automotive: "https://images.unsplash.com/photo-1489824904134-891ab64532f1?auto=format&fit=crop&w=1400&q=80",
+  "professional-services": "https://images.unsplash.com/photo-1516035069371-29a1b244cc32?auto=format&fit=crop&w=1400&q=80",
+};
+
+function resolveCoverImage(row: WorkerProfileRow): string {
+  if (row.cover_image) {
+    return row.cover_image;
+  }
+
+  const category = (row.category ?? "").toLowerCase().trim();
+  const theme = CATEGORY_COVER_THEMES.find((entry) => entry.keywords.some((keyword) => category.includes(keyword)));
+  if (theme) {
+    return theme.url;
+  }
+
+  return CATEGORY_GROUP_COVER_IMAGES[row.category_group ?? ""] ?? FALLBACK_COVER;
+}
+
 const CACHE_TTL_MS = 15_000;
 
 type WorkerProfileRow = {
@@ -229,13 +285,27 @@ function normalizeAvailability(row: WorkerProfileRow): MarketplaceProvider["avai
 }
 
 function normalizeGallery(row: WorkerProfileRow): MarketplaceProvider["gallery"] {
-  return asRecordArray(row.gallery)
+  const gallery = asRecordArray(row.gallery)
     .filter((item) => item.url)
     .map((item, index) => ({
       id: String(item.id ?? `${row.id}-gallery-${index}`),
       url: String(item.url),
       caption: String(item.caption ?? ""),
     }));
+
+  if (gallery.length > 0) {
+    return gallery;
+  }
+
+  // No portfolio photos uploaded yet — show the cover photo as a stand-in
+  // instead of leaving the gallery section blank.
+  return [
+    {
+      id: `${row.id}-gallery-cover`,
+      url: resolveCoverImage(row),
+      caption: row.business_name ? `${row.business_name}'s cover photo` : "Cover photo",
+    },
+  ];
 }
 
 function buildTags(row: WorkerProfileRow): string[] {
@@ -269,7 +339,7 @@ function toProvider(row: WorkerProfileRow, profile: ProfileRow | undefined, revi
     locationType: toLocationType(row.location_type),
     responseTime: row.response_time ?? "Usually responds within a day",
     yearsExperience: Number(row.years_experience ?? 0),
-    coverImage: row.cover_image ?? FALLBACK_COVER,
+    coverImage: resolveCoverImage(row),
     avatarUrl: profile?.avatar_url ?? FALLBACK_AVATAR,
     about: row.bio ?? "",
     serviceArea: row.radius_km ? `${row.town ?? "Accra"} (within ${row.radius_km} km)` : row.town ?? "Accra",

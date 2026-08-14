@@ -4,7 +4,6 @@ import { Link, useParams } from "react-router";
 import { getWorkerById } from "~/api/catalog";
 import type { MarketplaceProvider } from "~/api/marketplace";
 import { Badge } from "~/components/common/Badge";
-import { Button } from "~/components/common/Button";
 import { Card } from "~/components/common/Card";
 import { formatCurrency } from "~/utils/format";
 
@@ -111,15 +110,21 @@ export default function WorkerProfileRoute() {
 
           <Card>
             <Badge tone="muted">Availability</Badge>
-            <div className="mt-4 grid gap-3 sm:grid-cols-3">
-              {worker.availability.map((slot) => (
-                <div key={`${slot.day}-${slot.hours}`} className="rounded-[1.25rem] border border-slate-200 bg-[var(--color-surface-muted)] p-4">
-                  <p className="text-sm font-semibold text-slate-900">{slot.day}</p>
-                  <p className="mt-1 text-sm text-slate-600">{slot.hours}</p>
-                  {slot.status && <p className="mt-2 text-xs uppercase tracking-[0.18em] text-slate-500">{slot.status}</p>}
-                </div>
-              ))}
-            </div>
+            {worker.availability.length > 0 ? (
+              <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                {worker.availability.map((slot) => (
+                  <div key={`${slot.day}-${slot.hours}`} className="rounded-[1.25rem] border border-slate-200 bg-[var(--color-surface-muted)] p-4">
+                    <p className="text-sm font-semibold text-slate-900">{slot.day}</p>
+                    <p className="mt-1 text-sm text-slate-600">{slot.hours}</p>
+                    {slot.status && <p className="mt-2 text-xs uppercase tracking-[0.18em] text-slate-500">{slot.status}</p>}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-4 text-sm text-slate-600">
+                This provider hasn't listed specific hours yet — reach out to confirm availability.
+              </p>
+            )}
           </Card>
 
           <Card>
@@ -176,9 +181,12 @@ export default function WorkerProfileRoute() {
             </div>
 
             <div className="grid gap-3">
-              <Button fullWidth>
-                <Link to={`/booking/new/${worker.id}`}>{worker.serviceMode === "on-demand" ? "Request service" : "Book now"}</Link>
-              </Button>
+              <Link
+                to={`/booking/new/${worker.id}`}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[var(--color-primary)] px-4 py-3 text-sm font-semibold text-white shadow-[0_10px_24px_rgba(19,111,99,0.16)] transition duration-200 hover:translate-y-[-1px] hover:bg-[#11584f] focus:outline-none focus:ring-2 focus:ring-[var(--color-secondary)]/60 active:scale-[0.98]"
+              >
+                {worker.serviceMode === "on-demand" ? "Request service" : "Book now"}
+              </Link>
               <Link to={`/search?category=${worker.categoryGroup}`} className="inline-flex justify-center rounded-full border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700">
                 Find similar providers
               </Link>

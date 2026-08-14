@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 
-import { getCategories, getFeaturedProvidersList } from "~/api/catalog";
+import { getCategories, getDemoWorkers } from "~/api/catalog";
 import { getFavoriteProviderIds, toggleFavoriteProvider } from "~/api/favorites";
 import type { MarketplaceProvider } from "~/api/marketplace";
 import { BrandMark } from "~/components/common/BrandMark";
@@ -9,6 +9,30 @@ import { Badge } from "~/components/common/Badge";
 import { Card } from "~/components/common/Card";
 import { useAuth } from "~/hooks/useAuth";
 import { Welcome } from "~/welcome/welcome";
+
+const categoryIcons: Record<string, React.ReactNode> = {
+  "beauty-wellness": (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-6 w-6" aria-hidden="true">
+      <path d="M12 3v4M12 17v4M3 12h4M17 12h4M6.5 6.5l2 2M15.5 15.5l2 2M17.5 6.5l-2 2M8.5 15.5l-2 2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  ),
+  "home-services": (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-6 w-6" aria-hidden="true">
+      <path d="M4 11.5L12 4l8 7.5M6 10v9a1 1 0 001 1h3v-6h4v6h3a1 1 0 001-1v-9" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  ),
+  automotive: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-6 w-6" aria-hidden="true">
+      <path d="M4 16l1.5-5A2 2 0 017.4 9.5h9.2a2 2 0 011.9 1.5L20 16M4 16v3a1 1 0 001 1h1a1 1 0 001-1v-1h10v1a1 1 0 001 1h1a1 1 0 001-1v-3M4 16h16M7 13h.01M17 13h.01" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  ),
+  "professional-services": (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-6 w-6" aria-hidden="true">
+      <rect x="4" y="8" width="16" height="11" rx="1.5" />
+      <path d="M9 8V6a2 2 0 012-2h2a2 2 0 012 2v2M4 13h16" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  ),
+};
 
 function buildDestination(pathname: string, category?: string) {
   const params = new URLSearchParams();
@@ -34,7 +58,7 @@ export default function Home() {
 
   useEffect(() => {
     let cancelled = false;
-    getFeaturedProvidersList().then((result) => {
+    getDemoWorkers().then((result) => {
       if (!cancelled) setWorkers(result);
     });
     getCategories().then((result) => {
@@ -191,8 +215,8 @@ export default function Home() {
                 <Card className="transition duration-200 hover:-translate-y-1 hover:border-[var(--color-primary)]/30">
                   <div className="flex items-start justify-between gap-4">
                     <div>
-                      <div className="grid h-12 w-12 place-items-center rounded-2xl bg-[var(--color-surface-muted)] text-lg font-semibold text-[var(--color-primary)]">
-                        {category.icon}
+                      <div className="grid h-12 w-12 place-items-center rounded-2xl bg-[var(--color-surface-muted)] text-[var(--color-primary)]">
+                        {categoryIcons[category.id] ?? <span className="text-lg font-semibold">{category.icon}</span>}
                       </div>
                       <p className="mt-4 text-lg font-semibold text-slate-900">{category.title}</p>
                       <p className="mt-1 text-sm text-slate-500">{category.description}</p>

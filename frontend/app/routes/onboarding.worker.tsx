@@ -156,9 +156,9 @@ function WorkerOnboardingPage() {
         <Badge tone="warning">Verified later</Badge>
         <h2 className="text-xl font-semibold text-slate-900">What happens next</h2>
         <div className="space-y-3 text-sm text-slate-600">
-          <p>1. Profile edits persist in local storage.</p>
-          <p>2. Your account can be surfaced in the provider dashboard immediately.</p>
-          <p>3. The verification and document upload flow can be added without changing the profile contract.</p>
+          <p>1. Your profile is saved and can be updated any time.</p>
+          <p>2. You'll start appearing to customers browsing your category right away.</p>
+          <p>3. ID and document verification can be completed later from your dashboard — no need to finish everything now.</p>
         </div>
       </Card>
     </section>
