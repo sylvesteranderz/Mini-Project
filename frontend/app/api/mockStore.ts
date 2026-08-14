@@ -332,7 +332,7 @@ function getSessionUserId() {
   return readJson<{ userId: string } | null>(STORAGE_KEYS.session, null)?.userId ?? null;
 }
 
-function setSessionUserId(userId: string | null) {
+export function setSessionUserId(userId: string | null) {
   if (!isBrowser()) {
     return;
   }
@@ -341,6 +341,22 @@ function setSessionUserId(userId: string | null) {
     writeJson(STORAGE_KEYS.session, { userId });
   } else {
     window.localStorage.removeItem(STORAGE_KEYS.session);
+  }
+}
+
+export function syncUserToMockStore(user: User | null) {
+  if (!user) {
+    setSessionUserId(null);
+    return;
+  }
+  setSessionUserId(user.id);
+  const users = getUsers();
+  const index = users.findIndex((u) => u.id === user.id);
+  if (index >= 0) {
+    users[index] = { ...users[index], ...user };
+    setUsers(users);
+  } else {
+    setUsers([...users, { ...user, password: "" }]);
   }
 }
 

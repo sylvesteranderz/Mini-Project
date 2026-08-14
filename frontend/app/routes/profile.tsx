@@ -1,7 +1,10 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
 
+import { fetchUserBookings } from "~/api/db/bookings";
 import { getFavoriteProviders } from "~/api/favorites";
-import { getBookingsForCurrentUser } from "~/api/mockStore";
+import type { MarketplaceProvider } from "~/api/marketplace";
+import type { Booking } from "~/api/mockStore";
 import { Badge } from "~/components/common/Badge";
 import { Button } from "~/components/common/Button";
 import { Card } from "~/components/common/Card";
@@ -20,8 +23,17 @@ export default function ProfileRoute() {
 
 function ProfilePage() {
   const { user, workerProfile, updateAccount, enableRole } = useAuth();
-  const bookings = getBookingsForCurrentUser("customer");
-  const favorites = getFavoriteProviders();
+  const [bookings, setBookings] = useState<Booking[]>([]);
+  const [favorites, setFavorites] = useState<MarketplaceProvider[]>([]);
+  const [profileName, setProfileName] = useState(user?.name ?? "");
+  const [profilePhone, setProfilePhone] = useState(user?.phone ?? "");
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetchUserBookings("customer").then(setBookings);
+    getFavoriteProviders().then(setFavorites);
+  }, []);
 
   const upcoming = bookings.slice(0, 3);
 
@@ -64,16 +76,52 @@ function ProfilePage() {
           <Badge tone="muted">Account settings</Badge>
           <h2 className="mt-3 text-2xl font-semibold text-slate-900">Edit your account</h2>
           <div className="mt-6 grid gap-4">
-            <Input label="Name" name="profile-name" defaultValue={user?.name ?? ""} />
-            <Input label="Phone" name="profile-phone" defaultValue={user?.phone ?? ""} />
+            <Input
+              label="Name"
+              value={profileName}
+              onChange={(event) => {
+                setProfileName(event.target.value);
+                setSaveStatus("idle");
+              }}
+            />
+            <Input
+              label="Phone"
+              value={profilePhone}
+              onChange={(event) => {
+                setProfilePhone(event.target.value);
+                setSaveStatus("idle");
+              }}
+            />
+            {saveStatus === "saved" && (
+              <p className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+                Profile saved successfully.
+              </p>
+            )}
+            {saveStatus === "error" && saveError && (
+              <p className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+                {saveError}
+              </p>
+            )}
             <Button
+              disabled={saveStatus === "saving"}
               onClick={async () => {
-                const name = (document.querySelector('[name="profile-name"]') as HTMLInputElement)?.value ?? user?.name ?? "";
-                const phone = (document.querySelector('[name="profile-phone"]') as HTMLInputElement)?.value ?? user?.phone ?? "";
-                await updateAccount({ name, phone });
+                if (!profileName.trim()) {
+                  setSaveStatus("error");
+                  setSaveError("Name cannot be empty.");
+                  return;
+                }
+                setSaveStatus("saving");
+                setSaveError(null);
+                try {
+                  await updateAccount({ name: profileName.trim(), phone: profilePhone.trim() });
+                  setSaveStatus("saved");
+                } catch (err) {
+                  setSaveStatus("error");
+                  setSaveError(err instanceof Error ? err.message : "Could not save changes.");
+                }
               }}
             >
-              Save changes
+              {saveStatus === "saving" ? "Saving…" : "Save changes"}
             </Button>
           </div>
         </Card>

@@ -1,6 +1,8 @@
+import { useEffect, useState } from "react";
 import { ProtectedRoute } from "~/components/ProtectedRoute";
 import { useNavigate } from "react-router";
 
+import { getCategories } from "~/api/catalog";
 import { Badge } from "~/components/common/Badge";
 import { Button } from "~/components/common/Button";
 import { Card } from "~/components/common/Card";
@@ -19,6 +21,25 @@ export default function WorkerOnboardingRoute() {
 function WorkerOnboardingPage() {
   const { user, workerProfile, updateProfile, updateAccount } = useAuth();
   const navigate = useNavigate();
+  const [categories, setCategories] = useState<Awaited<ReturnType<typeof getCategories>>>([]);
+
+  const [displayName, setDisplayName] = useState(user?.name ?? "");
+  const [town, setTown] = useState(workerProfile?.serviceArea.town ?? "Accra");
+  const [radiusKm, setRadiusKm] = useState(String(workerProfile?.serviceArea.radiusKm ?? 10));
+  const [category, setCategory] = useState(workerProfile?.category ?? "plumbing");
+  const [bio, setBio] = useState(workerProfile?.bio ?? "");
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    getCategories().then((result) => {
+      if (!cancelled) setCategories(result);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   return (
     <section className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
@@ -30,31 +51,103 @@ function WorkerOnboardingPage() {
         </p>
 
         <div className="mt-6 grid gap-4">
-          <Input label="Display name" defaultValue={user?.name ?? ""} name="name" />
-          <Input label="Town / service area" defaultValue={workerProfile?.serviceArea.town ?? "Accra"} name="town" />
-          <Input label="Service radius in km" type="number" defaultValue={workerProfile?.serviceArea.radiusKm ?? 10} name="radiusKm" />
-          <Input label="Main category" defaultValue={workerProfile?.category ?? "plumbing"} name="category" />
+          <Input
+            label="Display name"
+            value={displayName}
+            onChange={(event) => {
+              setDisplayName(event.target.value);
+              setError(null);
+            }}
+          />
+          <Input
+            label="Town / service area"
+            value={town}
+            onChange={(event) => {
+              setTown(event.target.value);
+              setError(null);
+            }}
+          />
+          <Input
+            label="Service radius in km"
+            type="number"
+            value={radiusKm}
+            onChange={(event) => {
+              setRadiusKm(event.target.value);
+              setError(null);
+            }}
+          />
+
+          <label className="flex flex-col gap-2 text-sm text-slate-700">
+            <span className="font-medium text-slate-700">Main category</span>
+            <select
+              className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-slate-900 focus:border-[var(--color-primary)]/70 focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]/20"
+              value={category}
+              onChange={(event) => {
+                setCategory(event.target.value);
+                setError(null);
+              }}
+            >
+              {categories.map((cat) => (
+                <option key={cat.id} value={cat.id}>
+                  {cat.title}
+                </option>
+              ))}
+            </select>
+          </label>
+
           <TextArea
             label="Bio"
-            defaultValue={workerProfile?.bio ?? ""}
-            name="bio"
+            value={bio}
+            onChange={(event) => {
+              setBio(event.target.value);
+              setError(null);
+            }}
             hint="Short, trust-building summary that appears on your public profile."
           />
+
+          {error && (
+            <p className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+              {error}
+            </p>
+          )}
+
           <Button
+            disabled={isSaving}
             onClick={async () => {
-              await updateAccount({ name: (document.querySelector('[name="name"]') as HTMLInputElement)?.value ?? user?.name ?? "" });
-              await updateProfile({
-                category: (document.querySelector('[name="category"]') as HTMLInputElement)?.value ?? "plumbing",
-                bio: (document.querySelector('[name="bio"]') as HTMLTextAreaElement)?.value ?? "",
-                serviceArea: {
-                  town: (document.querySelector('[name="town"]') as HTMLInputElement)?.value ?? "Accra",
-                  radiusKm: Number((document.querySelector('[name="radiusKm"]') as HTMLInputElement)?.value ?? 10),
-                },
-              });
-              navigate("/dashboard");
+              if (!displayName.trim()) {
+                setError("Please enter your display name.");
+                return;
+              }
+              if (!town.trim()) {
+                setError("Please enter your town or service area.");
+                return;
+              }
+              const radius = Number(radiusKm);
+              if (!radiusKm || isNaN(radius) || radius <= 0) {
+                setError("Please enter a valid service radius in kilometres.");
+                return;
+              }
+              setIsSaving(true);
+              setError(null);
+              try {
+                await updateAccount({ name: displayName.trim() });
+                await updateProfile({
+                  category,
+                  bio: bio.trim(),
+                  serviceArea: {
+                    town: town.trim(),
+                    radiusKm: radius,
+                  },
+                });
+                navigate("/dashboard");
+              } catch (err) {
+                setError(err instanceof Error ? err.message : "Could not save your profile. Please try again.");
+              } finally {
+                setIsSaving(false);
+              }
             }}
           >
-            Save profile
+            {isSaving ? "Saving…" : "Save profile"}
           </Button>
         </div>
       </Card>
@@ -63,9 +156,9 @@ function WorkerOnboardingPage() {
         <Badge tone="warning">Verified later</Badge>
         <h2 className="text-xl font-semibold text-slate-900">What happens next</h2>
         <div className="space-y-3 text-sm text-slate-600">
-          <p>1. Profile edits persist in local storage.</p>
-          <p>2. Your account can be surfaced in the provider dashboard immediately.</p>
-          <p>3. The verification and document upload flow can be added without changing the profile contract.</p>
+          <p>1. Your profile is saved and can be updated any time.</p>
+          <p>2. You'll start appearing to customers browsing your category right away.</p>
+          <p>3. ID and document verification can be completed later from your dashboard — no need to finish everything now.</p>
         </div>
       </Card>
     </section>

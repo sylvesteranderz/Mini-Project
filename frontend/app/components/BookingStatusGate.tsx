@@ -11,11 +11,20 @@ export function BookingStatusGate({ status, children, fallback }: BookingStatusG
   if (status === "requested") {
     return (
       fallback ?? (
-        <div className="rounded-3xl border border-white/10 bg-white/5 p-4 text-sm text-slate-300">
+        <div className="rounded-3xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
           <Badge tone="warning">Locked</Badge>
-          <p className="mt-3">Contact actions unlock once the worker confirms the booking.</p>
+          <p className="mt-3">Contact actions unlock once the provider confirms the booking.</p>
         </div>
       )
+    );
+  }
+
+  if (status === "cancelled") {
+    return (
+      <div className="rounded-3xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
+        <Badge tone="warning">Cancelled</Badge>
+        <p className="mt-3">This booking was cancelled. Contact actions are disabled.</p>
+      </div>
     );
   }
 

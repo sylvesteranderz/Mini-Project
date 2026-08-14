@@ -13,7 +13,7 @@ export function BrandMark({ size = "md", className = "" }: BrandMarkProps) {
   return (
     <img
       src="/logo.webp"
-      alt="ServLink logo"
+      alt="LocalFix logo"
       className={`rounded-2xl object-cover ${sizeClasses[size]} ${className}`.trim()}
     />
   );
